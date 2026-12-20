@@ -42,7 +42,9 @@ O instalador verifica os quatro arquivos por SHA-256. Defina a variável de cami
 
 - Diga “quando eu disser contas, abra a calculadora” e depois “abra contas”. Use “listar atalhos de voz” ou “esquecer atalhos de voz”. Os apelidos duram uma chamada.
 - Diga “mude para a aba do GitHub” mesmo em outro aplicativo. A janela em foco tem prioridade. Sem correspondência nela, o assistente busca uma aba única nos navegadores Brave, Chrome, Edge e Firefox via acessibilidade do Windows. A busca tem limite de cinco segundos.
-- Diga “liste as janelas”, “vá para a janela do Brave” ou “mude para” seguido de parte do título. Janelas minimizadas também aparecem. Em caso de ambiguidade, especifique o título. Depois de selecionar uma janela, diga “minimize ela”.
+- Diga “liste as janelas”, “vá para a janela do Brave” ou “mude para” seguido de parte do título. Janelas minimizadas também aparecem. Se o aplicativo tiver várias janelas, o pedido de abertura prioriza a janela visível mais à frente. Para distinguir janelas com títulos parecidos, diga mais palavras do título.
+- “Abra o navegador” usa a associação HTTPS do Windows para Brave, Chrome, Edge ou Firefox. “Brave” sozinho retoma uma janela. “ChatGPT no Brave” seleciona uma janela do Brave cujo título contém ChatGPT. Para uma aba em segundo plano, diga “mude para a aba ChatGPT”.
+- Após “listar aplicativos”, o próximo pedido pode ser apenas o nome de um aplicativo do catálogo de voz por até 20 segundos. Depois de selecionar uma janela, diga “minimize ela”.
 - Para encadear, diga “vá para a aba Projetos e clique em Testar”. Se a seleção não for confirmada, a sequência para. O clique local exige um botão visível com nome único e confirmação na tela.
 - Com a visão ativa, diga “onde fica o botão Salvar?” ou “clique no botão Salvar”. O clique exige confirmação.
 

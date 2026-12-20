@@ -39,12 +39,13 @@ public sealed class CallSession
     }
 }
 
-public sealed class Conversation
+public sealed class Conversation(string? defaultBrowser=null)
 {
     public string? LastResult {get;private set;}
     string? lastApp;
     string? lastRequest;
     bool awaitingBrowser;
+    long appListUntil;
     readonly Dictionary<string,string> shortcuts=new();
     public bool TryTeach(string speech,IEnumerable<string> installed,out string reply)
     {
@@ -110,6 +111,8 @@ public sealed class Conversation
     public string Resolve(string speech)
     {
         string words=VoicePlanner.Clean(speech);
+        bool choosingApp=Environment.TickCount64<appListUntil;
+        appListUntil=0;
         if(Regex.IsMatch(words,@"\b(nao|nunca|evite|cancele|exceto|sem abrir)\b"))
             return speech;
         if(Regex.IsMatch(words,@"\b(digite|escreva|preencha)\b"))return speech;
@@ -117,6 +120,9 @@ public sealed class Conversation
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
         // Only strip conversational fillers before a complete opening request.
         q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(WindowIntent.ChatGptBrowser(q))return "mude para chatgpt brave";
+        if(choosingApp && AppCommands.Exact(q) is string chosen)return "abra "+chosen;
+        if(q=="brave")return "mude para brave";
         if(BrowserTab.Request(q)!=null || LocalButton.Parse(q)!=null)return q;
         var learned=Regex.Match(q,@"^(?:abra|abre|abrir|inicie) (?:a |o )?(.+)$");
         if(learned.Success && shortcuts.TryGetValue(learned.Groups[1].Value,out var known))return "abra "+known;
@@ -130,6 +136,7 @@ public sealed class Conversation
         if(awaitingBrowser){
             awaitingBrowser=false;
             var browser=Regex.Replace(q,@"^(?:o |um |pode ser o )","");
+            if(AppCommands.Exact(browser)=="brave")return "abra brave";
             if(browser is "brave" or "firefox" or "chrome" or "google chrome" or "edge" or "microsoft edge")
                 return "abra "+(browser=="chrome"?"google chrome":browser=="edge"?"microsoft edge":browser);
         }
@@ -153,6 +160,8 @@ public sealed class Conversation
             if(target=="edge")target="microsoft edge";
             if(target is "ele" or "ela" or "isso") return lastApp==null?speech:"abra "+lastApp;
             if(target is "navegador" or "browser"){
+                if(defaultBrowser is "brave" or "google chrome" or "microsoft edge" or "firefox")
+                    return "abra "+defaultBrowser;
                 awaitingBrowser=true;
                 throw new InvalidDataException("Qual navegador você quer abrir?");
             }
@@ -191,6 +200,8 @@ public sealed class Conversation
 
     public void Remember(string request,string response)
     {
+        if(VoicePlanner.Clean(request) is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados")
+            appListUntil=Environment.TickCount64+20000;
         var app=VoicePlanner.AppRequest(request);
         if(app!=null && (response.StartsWith("Solicitei") || response.StartsWith("Retomei")))lastApp=app;
         var result=Regex.Match(response,@"^\d+[-+*/]\d+ = (\d{1,12})$");

@@ -13,7 +13,7 @@ public static class AppCommands
         ["explorador de arquivos"]=["explorer","file explorer","explorador","explorador de arquivo"],
         ["ferramenta de captura"]=["captura de tela","snipping tool"],
         ["microsoft edge"]=["edge","navegador edge"],
-        ["brave"]=["navegador brave","brave browser"],
+        ["brave"]=["navegador brave","brave browser","breve","brive","bravi","navegador brive","navegador breve","navegador bravi"],
         ["obsidian"]=["obsidiana"],["maestri"]=[],["claude"]=[],["gemini"]=[],
         ["slack"]=[],["opencode"]=["open code"],["openbot"]=["open bot"]
     };

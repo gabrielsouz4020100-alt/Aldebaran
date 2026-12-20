@@ -76,6 +76,19 @@ var memory=new Conversation();
 Check(new Conversation().Resolve("Abra o clô de cude.")=="abra claude code","Parakeet PT-BR Claude Code");
 Check(AppCommands.Match(VoicePlanner.Clean("Não abra o clô de cude."))==null,"negação Parakeet");
 Check(new Conversation().Resolve("Vá para baixo")=="role para baixo","rolagem antes de janela");
+foreach(var command in new[]{"Abra o breve.", "Abra o navegador Brive.", "Abrir o Bravi."})
+    Check(new Conversation().Resolve(command)=="abra brave","Brave na chamada");
+var chooseApp=new Conversation();
+chooseApp.Remember("Listar aplicativos.","Calculadora, Brave");
+Check(chooseApp.Resolve("Breve.")=="abra brave" && chooseApp.Resolve("Breve.")!="abra brave","seleção após a lista, uma vez");
+Check(new Conversation().Resolve("Não abra o breve.")!="abra brave","Brave negado");
+Check(new Conversation(WindowIntent.BrowserFor("BraveHTML")).Resolve("Abra o navegador.")=="abra brave","respeita navegador padrão");
+Check(WindowIntent.BrowserFor("outro")==null,"não inventa navegador padrão");
+foreach(var phrase in new[]{"ChatGPT, brave","Chat še piti bravi.","Vá para o ChatGPT no Brave"})
+    Check(new Conversation().Resolve(phrase)=="mude para chatgpt brave","janela ChatGPT no Brave");
+Check(WindowIntent.Matches("chatgpt brave",[("ChatGPT","ChatGPT"),("ChatGPT - Brave","chrome"),("ChatGPT - Brave","brave")]).SequenceEqual([2]),"restringe ao processo Brave");
+Check(new Conversation().Resolve("Digite ChatGPT Brave")=="Digite ChatGPT Brave","ditado preservado");
+Check(new Conversation().Resolve("Brave.")=="mude para brave","nome isolado apenas retoma");
 Check(WindowIntent.Request("Vai pra janela do Brave")=="brave","janela com artigo");
 Check(WindowIntent.Request("Volte pro Codex")=="codex","retorno por nome");
 Check(WindowIntent.Request("não vá para a janela do Brave")==null && WindowIntent.Request("digite mude para o Brave")==null,"não executar negação ou ditado");

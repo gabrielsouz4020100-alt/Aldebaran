@@ -4,7 +4,15 @@ namespace Aldebaran.Desktop.Core;
 
 public static class WindowIntent
 {
-    public static bool Filler(string words)=>words is "mm hmm" or "mm" or "hmm" or "hum" or "uh" or "uh huh" or "aham";
+    public static bool Filler(string words)=>words is "mm hmm" or "mm" or "hmm" or "hum" or "uh" or "uh huh" or "aham" or "meu deus";
+
+    public static bool ChatGptBrowser(string words)=>Regex.IsMatch(words,
+        @"^(?:(?:mude|troque|va|volte) (?:para|pra|pro) (?:a |o )?(?:janela do )?)?(?:chatgpt|chat gpt|chat g p t|chat se piti) (?:no |do )?(?:brave|bravi|brive|breve)$");
+
+    public static string? BrowserFor(string? id)=>id?.ToLowerInvariant() switch{
+        "bravehtml"=>"brave","chromehtml"=>"google chrome","msedgehtm"=>"microsoft edge",
+        string x when x.StartsWith("firefoxurl-")=>"firefox",_=>null
+    };
 
     public static string? Request(string speech)
     {
@@ -28,6 +36,11 @@ public static class WindowIntent
         var process=ProcessFor(name);
         var ranked=windows.Select((w,i)=>{
             var title=VoicePlanner.Clean(w.Title);
+            if(name=="chatgpt brave"){
+                bool match=w.Process.Equals("brave",StringComparison.OrdinalIgnoreCase) &&
+                    (" "+title.Replace("chat gpt","chatgpt")+" ").Contains(" chatgpt ");
+                return (score:match?(title=="chatgpt brave"?3:2):0,i);
+            }
             int score=process!=null ? (process.Equals(w.Process,StringComparison.OrdinalIgnoreCase)?3:0)
                 : title==name?2:(" "+title+" ").Contains(" "+name+" ")?1:0;
             return (score,i);

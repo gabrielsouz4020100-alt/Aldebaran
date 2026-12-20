@@ -64,8 +64,11 @@ static class Navigation
         var matches=Matching(name);
         if(matches.Length==0)return null;
         if(matches.Any(w=>w.Handle==GetForegroundWindow()))return "Retomei "+name+" · já em foco.";
-        if(matches.Length>1)return Ambiguous(matches);
-        await ShowWindow(matches[0].Handle,"Retomar",token);
+        // EnumWindows returns top-level windows in Z order. An open request
+        // resumes the frontmost instance. Explicit title requests stay strict.
+        var choice=matches.FirstOrDefault(w=>!IsIconic(w.Handle))??matches[0];
+        await Focus(choice,token);
+        if(matches.Length>1)return "Retomei "+choice.Title;
         return "Retomei "+name+".";
     }
     internal static nint Foreground=>GetForegroundWindow();
@@ -197,8 +200,8 @@ static class Navigation
         if(WindowIntent.Request(speech) is string find){
             var matches=Matching(find);
             if(matches.Length==0)return "Não encontrei a janela "+find+".";
-            if(matches.Length>1)return Ambiguous(matches);
-            await ShowWindow(matches[0].Handle,"Janela",token);
+            if(matches.Length>1 && WindowIntent.ProcessFor(find)==null)return Ambiguous(matches);
+            await Focus(matches[0],token);
             return "Janela selecionada · "+matches[0].Title;
         }
         bool down=words is "role para baixo" or "rolar para baixo" or "desca a pagina";

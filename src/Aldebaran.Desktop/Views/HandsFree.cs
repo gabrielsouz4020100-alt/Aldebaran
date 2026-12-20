@@ -165,6 +165,17 @@ public sealed partial class MainWindow
         LiveResult.Text="Ação cancelada. Continuo ouvindo.";
     }
 
+    static Conversation NewConversation()
+    {
+        try{
+            using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+            return new Conversation(WindowIntent.BrowserFor(key?.GetValue("ProgId") as string));
+        }catch(Exception error) when(error is UnauthorizedAccessException or IOException or System.Security.SecurityException){
+            return new Conversation();
+        }
+    }
+
     async Task<string> ExecuteRequest(string speech,Config cfg,Conversation memory,CancellationToken token)
     {
         if(live!=null && Regex.IsMatch(VoicePlanner.Clean(speech),@"^(quando eu (disser|falar) |listar atalhos de voz|esquecer atalhos de voz)")){
@@ -221,7 +232,7 @@ public sealed partial class MainWindow
             using var reg=token.Register(StopWorker);
             int silentFrames=0;
             bool heardVoice=false;
-            var memory=new Conversation();
+            var memory=NewConversation();
             var session=live=new CallSession();
             void Report(string text){Result.Text=LiveResult.Text=text;}
             void State(string detail){

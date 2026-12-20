@@ -136,7 +136,7 @@ public sealed partial class MainWindow : Window
             using var pointer=AgentPointer.Start(token);
             await pointer.Idle("Executando",token);
             if(!c.Screen){
-                Result.Text=await ExecuteRequest(Prompt.Text,c,new Conversation(),token);
+                Result.Text=await ExecuteRequest(Prompt.Text,c,NewConversation(),token);
                 return;
             }
             SecuritySupervisor.Check(c);
