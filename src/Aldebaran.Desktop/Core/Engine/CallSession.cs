@@ -45,6 +45,34 @@ public sealed class Conversation
     string? lastApp;
     string? lastRequest;
     bool awaitingBrowser;
+    readonly Dictionary<string,string> shortcuts=new();
+    public bool TryTeach(string speech,IEnumerable<string> installed,out string reply)
+    {
+        reply="";
+        var words=VoicePlanner.Clean(speech);
+        if(words=="listar atalhos de voz"){
+            reply=shortcuts.Count==0?"Nenhum atalho nesta chamada.":string.Join(" · ",shortcuts.Select(p=>$"{p.Key} → {p.Value}"));
+            return true;
+        }
+        if(words=="esquecer atalhos de voz"){
+            shortcuts.Clear();
+            reply="Atalhos desta chamada removidos.";
+            return true;
+        }
+        if(!words.StartsWith("quando eu disser ") && !words.StartsWith("quando eu falar "))return false;
+        var match=Regex.Match(words,@"^quando eu (?:disser|falar) (?:abrir |abre |abra )?([a-z ]{3,24}?) (?:abra|abre|abrir) (?:o |a )?([a-z ]{2,40})$");
+        string alias=match.Groups[1].Value;
+        string? target=AppCommands.Exact(match.Groups[2].Value);
+        var names=installed.Select(VoicePlanner.Clean).ToArray();
+        if(!match.Success || target==null || names.Count(n=>n==target)!=1 || names.Contains(alias) ||
+           AppCommands.Match("abra "+alias)!=null || Regex.IsMatch(alias,@"\b(nao|cancele|pare|cancelar|parar|sem|nunca|abra|abrir|feche|apague|digite|e|ou|ele|ela|isso|navegador|downloads|documentos)\b")){
+            reply="Escolha outro apelido e um aplicativo conhecido. Exemplo: quando eu disser contas, abra a calculadora.";
+            return true;
+        }
+        shortcuts[alias]=target;
+        reply=$"Nesta chamada, “abrir {alias}” abre {target}.";
+        return true;
+    }
     public string Context {get;private set;}="";
     static readonly string[] Units="zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove".Split(' ');
     static readonly string[] Tens="_ _ vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".Split(' ');
@@ -68,7 +96,7 @@ public sealed class Conversation
     public static string[] Split(string speech)
     {
         if(Regex.IsMatch(VoicePlanner.Clean(speech),@"\b(nao|nunca|evite|sem abrir|digite|escreva|preencha)\b"))return [speech];
-        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|leia|resuma|clique|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
+        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|troque|va|vá|leia|resuma|clique|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
             .Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();
         if(steps.Length is 0 or >4)throw new InvalidDataException("Peça até quatro ações de cada vez.");
         // CalculatorAction opens its own protected window.
@@ -89,6 +117,9 @@ public sealed class Conversation
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
         // Only strip conversational fillers before a complete opening request.
         q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(BrowserTab.Request(q)!=null || LocalButton.Parse(q)!=null)return q;
+        var learned=Regex.Match(q,@"^(?:abra|abre|abrir|inicie) (?:a |o )?(.+)$");
+        if(learned.Success && shortcuts.TryGetValue(learned.Groups[1].Value,out var known))return "abra "+known;
         if(AppCommands.Match(q) is string shortcut)return "abra "+shortcut;
         if(Regex.IsMatch(q,@"^(?:abra|abre|abro|abrir|inicie) (?:o |a )?(?:chat ?g ?p ?t|chat pt|chat gepete|chat gpt desktop)$"))
             return "abra chatgpt";
@@ -153,6 +184,7 @@ public sealed class Conversation
                 return LastResult+operation+operand;
             }
         }
+        if(WindowIntent.Request(q)!=null)return q;
         if(Regex.IsMatch(q,@"^(?:mude para|troque para|alterne para|volte para|va para|mostre a pasta|mostre o aldebaran)\b"))return q;
         return speech;
     }
@@ -160,10 +192,11 @@ public sealed class Conversation
     public void Remember(string request,string response)
     {
         var app=VoicePlanner.AppRequest(request);
-        if(app!=null && response.StartsWith("Solicitei"))lastApp=app;
+        if(app!=null && (response.StartsWith("Solicitei") || response.StartsWith("Retomei")))lastApp=app;
         var result=Regex.Match(response,@"^\d+[-+*/]\d+ = (\d{1,12})$");
         if(result.Success){LastResult=result.Groups[1].Value;lastApp="calculadora";}
         else if(Regex.IsMatch(response,@"^\d+[-+*/]\d+ = "))LastResult=null;
+        if(response.StartsWith("Janela selecionada") && WindowIntent.Request(request) is string selected)lastApp=selected;
         if(response.StartsWith("Janela ") && Regex.IsMatch(request,@"^(minimize|maximize|restaure) "))
             lastApp=Regex.Replace(request,@"^\w+ (?:o |a )?","");
         lastRequest=request;

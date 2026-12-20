@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
         External.IsChecked=false;
         Screen.IsOn=false;
         Status.Text=p.Name+" · "+Model.Text+" · Mouse livre";
-        Result.Text="Diga “Abra Downloads”, “Mude para o Brave” ou peça uma conta. Para encerrar, diga “parar de ouvir”.";
+        Result.Text="Diga “Liste as janelas”, “Vá para a aba GitHub” ou “Clique no botão Salvar”. Confira o alvo antes de confirmar.";
         if(p.ChatGPT){
             await CheckProfile();
         }

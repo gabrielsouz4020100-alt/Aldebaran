@@ -15,18 +15,24 @@ public class WindowDesktop(Target target) : IDesktop
     [DllImport("user32")] static extern bool IsWindowVisible(nint h);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h,out int pid);
     [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
-    public static IEnumerable<Target> List()
+    delegate bool Visitor(nint handle,nint state);
+    [DllImport("user32")] static extern bool EnumWindows(Visitor visitor,nint state);
+    [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetWindowText(nint h,System.Text.StringBuilder text,int length);
+    [DllImport("user32")] static extern nint GetWindow(nint h,uint cmd);
+    [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(nint h,int attr,out int value,int size);
+    public static List<Target> List()
     {
-        foreach(var p in Process.GetProcesses())
-        using(p)
-        {
-            Target? item=null;
-            try {
-                if(p.Id!=Environment.ProcessId && p.MainWindowHandle!=0 && !IsIconic(p.MainWindowHandle))
-                    item=new(p.MainWindowHandle,p.Id,p.MainWindowTitle);
-            } catch(InvalidOperationException) {}
-            if(item!=null) yield return item;
-        }
+        var result=new List<Target>();
+        var title=new System.Text.StringBuilder(512);
+        EnumWindows((h,state)=>{
+            if(!IsWindowVisible(h) || GetWindow(h,4)!=0 || GetWindowText(h,title,title.Capacity)==0)return true;
+            GetWindowThreadProcessId(h,out int pid);
+            if(pid==Environment.ProcessId || pid==0 || title.ToString()=="Program Manager")return true;
+            if(DwmGetWindowAttribute(h,14,out int cloak,4)==0 && cloak!=0)return true;
+            result.Add(new(h,pid,title.ToString()));
+            return true;
+        },0);
+        return result;
     }
     void Check()
     {

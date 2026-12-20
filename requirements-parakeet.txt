@@ -1,0 +1,2 @@
+# Parakeet opcional para chamadas com texto parcial
+onnx-asr==0.12.0

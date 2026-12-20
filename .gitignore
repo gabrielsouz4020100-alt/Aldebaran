@@ -6,3 +6,5 @@
 *.wav
 *.log
 /Aldebaran*/
+/parakeet/
+*.onnx

@@ -26,9 +26,12 @@ cases=[
 ("A calculadora está aberta?","-"),("Não abra o Brave.","-")]
 if __name__=="__main__":
     voice.vocabulary="ChatGPT, Brave, Calculadora, Bloco de Notas, Microsoft Edge, Obsidian"
-    voice.model=voice.load("base")
-    voice.careful=voice.ThreadPoolExecutor(1).submit(voice.load,"small")
-    small=voice.careful.result()
+    if sys.argv[2:]==["parakeet"]:
+        local=voice.load_parakeet()
+    else:
+        voice.model=voice.load("base")
+        voice.careful=voice.ThreadPoolExecutor(1).submit(voice.load,"small")
+        small=voice.careful.result()
     corpus=[]
     for phrase,target in cases:
         x=synth(phrase)
@@ -41,7 +44,9 @@ if __name__=="__main__":
             errors=count=0
             for phrase,target,kind,x in corpus:
                 start=time.perf_counter()
-                if mode=="hybrid":
+                if mode=="parakeet":
+                    text=local(x)
+                elif mode=="hybrid":
                     text=voice.decode(x)
                 else:
                     text,score=voice.recognize(voice.model if mode=="base" else small,voice.normalize(voice.denoise(x)),mode=="base")

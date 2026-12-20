@@ -119,6 +119,26 @@ def decode(audio):
         return ""
     return spoken(text)
 
+def load_parakeet():
+    from pathlib import Path
+    import onnx_asr
+    import onnxruntime as ort
+    directory=Path(os.environ.get("ALDEBARAN_PARAKEET",Path(__file__).parent/"parakeet"))
+    if not all((directory/f).is_file() for f in ("config.json","vocab.txt","encoder-model.int8.onnx","decoder_joint-model.int8.onnx")):
+        raise FileNotFoundError("Parakeet INT8")
+    options=ort.SessionOptions()
+    options.intra_op_num_threads=4
+    options.inter_op_num_threads=1
+    options.add_session_config_entry("session.intra_op.allow_spinning","0")
+    net=onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3",directory,quantization="int8",
+                            sess_options=options,providers=["CPUExecutionProvider"])
+    def transcribe(samples):
+        if not audible(samples):return ""
+        text=net.recognize(normalize(samples),sample_rate=RATE)
+        return spoken(text)
+    net.recognize(np.zeros(RATE,dtype=np.float32),sample_rate=RATE)
+    return transcribe
+
 def open_mic():
     selected=int(os.environ.get("ALDEBARAN_MIC","-1"))
     default=sd.query_devices(kind="input")
@@ -139,7 +159,7 @@ def utterance():
         if event=="commit":
             return data
 
-def capture(paused=None):
+def capture(paused=None,streaming=False):
     # Only this producer owns the audio stream. Recognition never blocks it.
     vad=get_vad_model()
     pre=deque(maxlen=8)
@@ -186,6 +206,8 @@ def capture(paused=None):
             if speech and quiet>=1:
                 yield "resume",None
             quiet=0 if speech else quiet+1
+            if streaming and not quiet and len(frames)>=13 and len(frames)%3==1:
+                yield "progress",np.concatenate(frames)
             if quiet==1:
                 yield "draft",np.concatenate(frames)
             if len(frames)>=150 and quiet<4:
@@ -208,6 +230,9 @@ def call(events,emit,recognizer=decode):
     draft=None
     preview=False
     pause=None
+    probe=None
+    show_probe=False
+    next_probe=0
     def run(samples,started):
         value=recognizer(samples).replace("\n"," ").replace("\t"," ")
         return value,round((time.monotonic()-started)*1000)
@@ -223,6 +248,21 @@ def call(events,emit,recognizer=decode):
     with ThreadPoolExecutor(max_workers=1) as decoder:
         for event,data in events:
             flush()
+            if event in ("progress","level") and probe and probe.done():
+                if not probe.cancelled() and not probe.exception():
+                    value,ms=probe.result()
+                    next_probe=time.monotonic()+min(2.0,ms/1000)
+                    if show_probe and value:emit("partial\t"+value)
+                probe=None
+            if event=="progress":
+                now=time.monotonic()
+                if not pending and not draft and not probe and now>=next_probe:
+                    probe=decoder.submit(run,data,now)
+                    show_probe=True
+                continue
+            if event in ("draft","commit","overflow","start","resume"):
+                show_probe=False
+                if probe:probe.cancel()
             if event=="level" and draft and draft.done() and not preview and not draft.cancelled():
                 preview=True
                 if not draft.exception() and draft.result()[0]:
@@ -270,7 +310,13 @@ def watch_parent(paused,wake):
     os._exit(0)
 
 if __name__=="__main__":
-    model=load("base")
+    local=None
+    if "--call" in sys.argv and os.environ.get("ALDEBARAN_ASR")!="whisper":
+        try:
+            local=load_parakeet()
+        except Exception as error:
+            print("asr-fallback "+type(error).__name__,flush=True)
+    if not local:model=load("base")
     careful=None
     if "--check" in sys.argv:
         print("ready",flush=True)
@@ -278,9 +324,10 @@ if __name__=="__main__":
         paused,wake=Event(),Event()
         Thread(target=watch_parent,args=(paused,wake),daemon=True).start()
         with ThreadPoolExecutor(max_workers=1) as executor:
-            careful=executor.submit(load,"small")
+            if not local:careful=executor.submit(load,"small")
+            print("asr "+("Parakeet" if local else "Whisper"),flush=True)
             while True:
-                call(capture(paused),lambda line:print(line,flush=True))
+                call(capture(paused,streaming=bool(local)),lambda line:print(line,flush=True),local or decode)
                 print("muted",flush=True)
                 wake.wait()
     elif SESSION:

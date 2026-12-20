@@ -7,7 +7,9 @@ $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.
 function Invoke-Control($element){$element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
 Set-Location (Split-Path $PSScriptRoot -Parent)
 $p=$null
-$dir=Resolve-Path './src/Aldebaran.Desktop/bin/Release/net10.0-windows10.0.19041.0/win-x64'
+$build=Resolve-Path './src/Aldebaran.Desktop/bin/Release/net10.0-windows10.0.19041.0/win-x64'
+$dir=Join-Path (Split-Path $build -Parent) ("replay-"+[guid]::NewGuid())
+Copy-Item -LiteralPath $build -Destination $dir -Recurse
 $script=Join-Path $dir 'voice.py'
 if((Get-FileHash $script).Hash -ne (Get-FileHash 'src/Aldebaran.Desktop/voice.py').Hash){throw 'Cópia de build divergente'}
 try{
@@ -31,5 +33,6 @@ if(!$sawFirst -or !$sawFinal -or $mute -ne 2 -or (Find-Control 'Stop').Current.I
 Write-Output "OK pausa, retomada, duas contas e encerramento"
 }finally{
 if($p -and !$p.HasExited){$p.CloseMainWindow()}
-Copy-Item 'src/Aldebaran.Desktop/voice.py' $script
+if($p){[void]$p.WaitForExit(4000)}
+if((Split-Path $dir -Parent) -eq (Split-Path $build -Parent) -and (Split-Path $dir -Leaf) -match '^replay-[0-9a-f-]{36}$'){Remove-Item -LiteralPath $dir -Recurse -Force}
 }

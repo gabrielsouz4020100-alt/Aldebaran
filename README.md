@@ -1,6 +1,6 @@
 # ALDEBARAN
 
-Assistente experimental para Windows x64 em português brasileiro. A chamada permanece ouvindo durante a execução e responde em texto. A transcrição usa Whisper local. O modo de chamada não usa a API Realtime.
+Assistente experimental para Windows x64 em português brasileiro. A chamada permanece ouvindo durante a execução e responde em texto. A chamada usa Parakeet local quando instalado, com Whisper como alternativa. O modo de chamada não usa a API Realtime.
 
 ## Como usar
 
@@ -26,6 +26,29 @@ dotnet build src/Aldebaran.Desktop -c Release
 ```
 
 Defina ALDEBARAN_PYTHON novamente ao iniciar em outro terminal. O reconhecimento em uso exige os modelos em cache.
+
+## Chamada com Parakeet
+
+Após preparar o ambiente Whisper, execute na raiz do projeto no mesmo PowerShell.
+
+```powershell
+& $env:ALDEBARAN_PYTHON -m pip install -r requirements-parakeet.txt
+& $env:ALDEBARAN_PYTHON setup_parakeet.py ./parakeet
+$env:ALDEBARAN_PARAKEET = (Resolve-Path ./parakeet).Path
+& ./src/Aldebaran.Desktop/bin/Release/net10.0-windows10.0.19041.0/win-x64/Aldebaran.Desktop.exe
+```
+
+O instalador verifica os quatro arquivos por SHA-256. Defina a variável de caminho novamente em outro terminal. Na chamada, o nome do motor ativo aparece no painel. Só a frase final entra na fila de ações. A transcrição parcial pode mudar.
+
+- Diga “quando eu disser contas, abra a calculadora” e depois “abra contas”. Use “listar atalhos de voz” ou “esquecer atalhos de voz”. Os apelidos duram uma chamada.
+- Diga “mude para a aba do GitHub” mesmo em outro aplicativo. A janela em foco tem prioridade. Sem correspondência nela, o assistente busca uma aba única nos navegadores Brave, Chrome, Edge e Firefox via acessibilidade do Windows. A busca tem limite de cinco segundos.
+- Diga “liste as janelas”, “vá para a janela do Brave” ou “mude para” seguido de parte do título. Janelas minimizadas também aparecem. Em caso de ambiguidade, especifique o título. Depois de selecionar uma janela, diga “minimize ela”.
+- Para encadear, diga “vá para a aba Projetos e clique em Testar”. Se a seleção não for confirmada, a sequência para. O clique local exige um botão visível com nome único e confirmação na tela.
+- Com a visão ativa, diga “onde fica o botão Salvar?” ou “clique no botão Salvar”. O clique exige confirmação.
+
+Para reproduzir os testes, execute `& $env:ALDEBARAN_PYTHON tests/continuous.py` e `./tests/verify-call.ps1` após compilar. Ambos usam voz sintética PT-BR. O segundo abre uma cópia temporária da interface e usa a Calculadora do Windows.
+
+A implementação toma como referência funcional o [Rasante](https://github.com/Bjorncarioca/rasante/tree/1492bc5e4d2bd063a119db6846467ad6c00bf802). O modelo Parakeet é obtido separadamente de [istupakov no Hugging Face](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
 
 ## Verificação
 

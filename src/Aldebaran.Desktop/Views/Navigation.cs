@@ -20,15 +20,54 @@ static class Navigation
 
     static async Task ShowWindow(nint handle,string action,CancellationToken token)
     {
-        if(IsIconic(handle)) ShowWindowAsync(handle,9);
-        await Task.Delay(120,token);
+        token.ThrowIfCancellationRequested();
+        if(!IsIconic(handle) && GetForegroundWindow()==handle)return;
+        if(IsIconic(handle)){
+            ShowWindowAsync(handle,9);
+            for(int n=0;n<10 && IsIconic(handle);n++)await Task.Delay(40,token);
+        }
+        var previous=GetForegroundWindow();
+        token.ThrowIfCancellationRequested();
         SetForegroundWindow(handle);
-        await Task.Delay(240,token);
+        for(int n=0;n<12 && GetForegroundWindow()!=handle;n++){
+            await Task.Delay(50,token);
+            if(n==3 && previous==GetForegroundWindow()){
+                try{AutomationElement.FromHandle(handle).SetFocus();}
+                catch(InvalidOperationException){}
+            }
+        }
         if(GetForegroundWindow()!=handle) throw new InvalidOperationException("O Windows não trouxe a janela para frente.");
+        if(action=="Janela" || action=="Retomar")return;
         var r=AutomationElement.FromHandle(handle).Current.BoundingRectangle;
         if(!r.IsEmpty) await AgentPointer.Show(new System.Windows.Rect(r.Left+Math.Min(r.Width/2,160),r.Top+30,2,2),action,token);
     }
 
+    static string ProcessName(Target target)
+    {
+        try{using var p=Process.GetProcessById(target.Pid);return p.ProcessName.ToLowerInvariant();}
+        catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return "";}
+    }
+
+    static Target[] Matching(string name)
+    {
+        var windows=WindowDesktop.List();
+        return WindowIntent.Matches(name,windows.Select(w=>(w.Title,ProcessName(w))))
+            .Select(i=>windows[i]).ToArray();
+    }
+
+    static string Ambiguous(Target[] matches)=>"Encontrei várias janelas. Diga parte do título. "+
+        string.Join(" · ",matches.Take(3).Select(w=>w.Title[..Math.Min(65,w.Title.Length)]));
+
+    public static async Task<string?> ResumeApp(string name,CancellationToken token)
+    {
+        if(WindowIntent.ProcessFor(name)==null)return null;
+        var matches=Matching(name);
+        if(matches.Length==0)return null;
+        if(matches.Any(w=>w.Handle==GetForegroundWindow()))return "Retomei "+name+" · já em foco.";
+        if(matches.Length>1)return Ambiguous(matches);
+        await ShowWindow(matches[0].Handle,"Retomar",token);
+        return "Retomei "+name+".";
+    }
     internal static nint Foreground=>GetForegroundWindow();
     public static async Task PointToActive(CancellationToken token)
     {
@@ -56,11 +95,10 @@ static class Navigation
             if(h==self && previous!=null)h=previous.Handle;
         }else{
             if(name.Length<2)return "Qual janela?";
-            var matches=AutomationElement.RootElement.FindAll(TreeScope.Children,Condition.TrueCondition)
-                .Cast<AutomationElement>().Where(a=>a.Current.ControlType==ControlType.Window &&
-                    (" "+VoicePlanner.Clean(a.Current.Name)+" ").Contains(" "+name+" ")).ToList();
-            if(matches.Count!=1)return "Encontrei "+matches.Count+" janelas. Diga um título mais específico.";
-            h=matches[0].Current.NativeWindowHandle;
+            var matches=Matching(name);
+            if(matches.Length==0)return "Não encontrei a janela "+name+".";
+            if(matches.Length>1)return Ambiguous(matches);
+            h=matches[0].Handle;
         }
         if(h==0)return "Não encontrei uma janela ativa.";
         var window=AutomationElement.FromHandle(h);
@@ -73,6 +111,73 @@ static class Navigation
         await Task.Delay(180,token);
         if(((WindowPattern)pattern).Current.WindowVisualState!=state)return "A janela não confirmou a mudança.";
         return state switch{WindowVisualState.Minimized=>"Janela minimizada.",WindowVisualState.Maximized=>"Janela maximizada.",_=>"Janela restaurada."};
+    }
+
+    public static Task Focus(Target target,CancellationToken token)
+    {
+        if(AutomationElement.FromHandle(target.Handle).Current.ProcessId!=target.Pid)
+            throw new InvalidOperationException("A janela mudou.");
+        return ShowWindow(target.Handle,"Janela",token);
+    }
+
+    static List<AutomationElement> Tabs(Target browser,string query,CancellationToken token)
+    {
+        var root=AutomationElement.FromHandle(browser.Handle);
+        var items=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TabItem));
+        var tabs=new List<AutomationElement>();
+        foreach(AutomationElement item in items){
+            token.ThrowIfCancellationRequested();
+            if(BrowserTab.Unique(query,[item.Current.Name])!=0)continue;
+            if(!item.Current.IsEnabled || item.Current.ProcessId!=browser.Pid)continue;
+            // Do not treat a tab simulated by a web page as a browser tab.
+            var parent=TreeWalker.RawViewWalker.GetParent(item);
+            for(int depth=0;parent!=null && depth<32;depth++){
+                if(parent.Current.ControlType==ControlType.Document)break;
+                if(Automation.Compare(parent,root)){tabs.Add(item);break;}
+                parent=TreeWalker.RawViewWalker.GetParent(parent);
+            }
+        }
+        return tabs;
+    }
+
+    public static async Task<string> SelectBrowserTab(string query,CancellationToken token)
+    {
+        var active=GetForegroundWindow();
+        var browsers=WindowDesktop.List().Where(w=>ProcessName(w) is "chrome" or "msedge" or "brave" or "firefox")
+            .OrderByDescending(w=>w.Handle==active);
+        const string unavailable="Não encontrei essa aba. Verifique o título e tente novamente.";
+        const string multiple="Encontrei várias abas. Diga mais palavras do título.";
+        Target? target=null;
+        AutomationElement? tab=null;
+        foreach(var browser in browsers){
+            token.ThrowIfCancellationRequested();
+            List<AutomationElement> tabs;
+            try{tabs=Tabs(browser,query,token);}catch(ElementNotAvailableException){continue;}
+            var index=BrowserTab.Unique(query,tabs.Select(t=>t.Current.Name));
+            if(index==-1)continue;
+            if(index==-2 || target!=null)return multiple;
+            target=browser;
+            tab=tabs[index];
+            if(browser.Handle==active)break;
+        }
+        if(target==null || tab==null)return unavailable;
+        await Focus(target,token);
+        if(!tab.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var selection) ||
+            BrowserTab.Unique(query,[tab.Current.Name])!=0 || GetForegroundWindow()!=target.Handle)return unavailable;
+        token.ThrowIfCancellationRequested();
+        var pattern=(SelectionItemPattern)selection;
+        if(!pattern.Current.IsSelected)pattern.Select();
+        // Chromium can publish the new window title before UI Automation updates selection.
+        for(int i=0;i<15;i++){
+            token.ThrowIfCancellationRequested();
+            var window=AutomationElement.FromHandle(target.Handle);
+            if(window.Current.ProcessId!=target.Pid)break;
+            bool titleChanged=window.Current.Name!=target.Title && BrowserTab.Unique(query,[window.Current.Name])==0;
+            if(GetForegroundWindow()==target.Handle && (titleChanged || pattern.Current.IsSelected))
+                return "Aba selecionada · "+query;
+            await Task.Delay(40,token);
+        }
+        return "Não consegui confirmar a seleção da aba.";
     }
 
     public static async Task<string?> Try(string speech,CancellationToken token)
@@ -89,15 +194,12 @@ static class Navigation
                 await ShowWindow(target,"Pasta",token);
             return "Solicitei ao Explorador a abertura de "+folder.Groups[1].Value+".";
         }
-        var switchTo=Regex.Match(words,@"^(?:mude para|troque para|alterne para|volte para|selecione a janela|va para)(?: o| a)? (.+)$");
-        if(switchTo.Success){
-            var find=switchTo.Groups[1].Value;
-            var candidates=AutomationElement.RootElement.FindAll(TreeScope.Children,Condition.TrueCondition).Cast<AutomationElement>()
-                .Where(a=>a.Current.ProcessId!=Environment.ProcessId && a.Current.ControlType==ControlType.Window &&
-                    (" "+VoicePlanner.Clean(a.Current.Name)+" ").Contains(" "+find+" ")).ToList();
-            if(candidates.Count!=1)return "Encontrei "+candidates.Count+" janelas. Diga uma parte mais específica do título.";
-            await ShowWindow(candidates[0].Current.NativeWindowHandle,"Janela",token);
-            return "Janela selecionada.";
+        if(WindowIntent.Request(speech) is string find){
+            var matches=Matching(find);
+            if(matches.Length==0)return "Não encontrei a janela "+find+".";
+            if(matches.Length>1)return Ambiguous(matches);
+            await ShowWindow(matches[0].Handle,"Janela",token);
+            return "Janela selecionada · "+matches[0].Title;
         }
         bool down=words is "role para baixo" or "rolar para baixo" or "desca a pagina";
         bool up=words is "role para cima" or "rolar para cima" or "suba a pagina";

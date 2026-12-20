@@ -17,6 +17,13 @@ public static class AppCommands
         ["obsidian"]=["obsidiana"],["maestri"]=[],["claude"]=[],["gemini"]=[],
         ["slack"]=[],["opencode"]=["open code"],["openbot"]=["open bot"]
     };
+    public static string? Exact(string name)
+    {
+        foreach(var (target,aliases) in Names)
+            if(name==target || aliases.Contains(name))return target;
+        return null;
+    }
+
     static int Distance(string x,string y)
     {
         var row=Enumerable.Range(0,y.Length+1).ToArray();
@@ -33,7 +40,7 @@ public static class AppCommands
     // Explicit local launch only. Never pass dictated text to the CLI.
     public static string ClaudePath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".local","bin","claude.exe");
     public static bool ClaudeCode(string q)=>Regex.IsMatch(q,
-        @"^(?:abra|abre|abrir|abri|abram|inicie|iniciar|inicia|abrisse|quero abrir|preciso abrir|gostaria de abrir) (?:(?:pra|para) mim )?(?:o |a )?(?:app |aplicativo )?(?:claude|cloud|closh) ?code$");
+        @"^(?:abra|abre|abrir|abri|abram|inicie|iniciar|inicia|abrisse|quero abrir|preciso abrir|gostaria de abrir) (?:(?:pra|para) mim )?(?:o |a )?(?:app |aplicativo )?(?:(?:claude|cloud|closh) ?code|clo de cude)$");
 
     public static string? Match(string q)
     {
@@ -42,8 +49,7 @@ public static class AppCommands
         if(!command.Success)return null;
         string name=command.Groups[1].Value;
         if(Regex.IsMatch(name,@"\b(nao|sem|e|ou|depois|nunca|menos|mais|nem|em|para|por|com)\b"))return null;
-        foreach(var (target,aliases) in Names)
-            if(name==target || aliases.Contains(name))return target;
+        if(Exact(name) is string exact)return exact;
         // Never guess short names, paths or system utilities. Compare the entire name.
         if(name.Length<7)return null;
         var ranked=Names.Keys.Where(k=>k.Length>=7 && k[0]==name[0] &&

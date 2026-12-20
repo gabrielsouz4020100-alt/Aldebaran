@@ -18,6 +18,19 @@ internal static class CalculatorAction
         return p.ProcessName is "CalculatorApp" or "Calculator" or "CalculatorApp.Windows";
     }
 
+    internal static IEnumerable<nint> Windows(CancellationToken token)
+    {
+        var names=new OrCondition(
+            new PropertyCondition(AutomationElement.NameProperty,"Calculadora"),
+            new PropertyCondition(AutomationElement.NameProperty,"Calculator"));
+        var matches=AutomationElement.RootElement.FindAll(TreeScope.Children,names);
+        foreach(AutomationElement root in matches){
+            token.ThrowIfCancellationRequested();
+            var display=Find(root,"CalculatorResults");
+            if(display!=null && IsCalculator(display) && Find(root,"equalButton")!=null &&
+                root.Current.NativeWindowHandle!=0)yield return root.Current.NativeWindowHandle;
+        }
+    }
     static decimal? Number(string name)
     {
         var value=Regex.Replace(name.Replace('−','-'),@"[^\d,.\-]","");

@@ -73,6 +73,37 @@ var f=new Frame("YWJj",100,100,0,0,100,100);
 var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
 var memory=new Conversation();
+Check(new Conversation().Resolve("Abra o clô de cude.")=="abra claude code","Parakeet PT-BR Claude Code");
+Check(AppCommands.Match(VoicePlanner.Clean("Não abra o clô de cude."))==null,"negação Parakeet");
+Check(new Conversation().Resolve("Vá para baixo")=="role para baixo","rolagem antes de janela");
+Check(WindowIntent.Request("Vai pra janela do Brave")=="brave","janela com artigo");
+Check(WindowIntent.Request("Volte pro Codex")=="codex","retorno por nome");
+Check(WindowIntent.Request("não vá para a janela do Brave")==null && WindowIntent.Request("digite mude para o Brave")==null,"não executar negação ou ditado");
+Check(WindowIntent.Matches("brave",[("Brave - Edge","msedge"),("Lua","brave")]).SequenceEqual([1]),"processo real vence título");
+Check(WindowIntent.Matches("sol",[("Sol - Brave","brave"),("Sol - Chrome","chrome")]).Length==2,"janela ambígua");
+Check(WindowIntent.Matches("sol",[("Sol","brave"),("Sol - Chrome","chrome")]).SequenceEqual([0]),"título exato");
+Check(WindowIntent.Filler(VoicePlanner.Clean("Mm-hmm.")) && !WindowIntent.Filler("aham abra o brave"),"ignora ruído isolado");
+Check(BrowserTab.Request(new Conversation().Resolve("Abra a aba Lua"))=="lua","abrir aba sem lançar app");
+Check(Conversation.Split("Vá para a aba Lua e clique no botão Testar").Length==2,"navegação seguida de clique");
+Check(BrowserTab.Request(new Conversation().Resolve("Mude para a aba do GitHub"))=="github","aba por título");
+Check(BrowserTab.Unique("git",["GitHub","Git - documentação"])==1,"aba por palavra inteira");
+Check(BrowserTab.Unique("github",["GitHub A","GitHub B"])==-2,"abas ambíguas");
+Check(BrowserTab.Request("não troque para a aba GitHub")==null && BrowserTab.Request("digite mude para a aba GitHub")==null,"aba negada e ditado");
+Check(LocalButton.Parse("Clique em Testar")==("testar",true),"botão por nome curto");
+var focusMemory=new Conversation();
+focusMemory.Remember("mude para o Brave","Janela selecionada · Brave");
+Check(focusMemory.Resolve("minimize ele")=="minimize brave","referência à janela escolhida");
+Check(LocalButton.Parse("Onde fica o botão Salvar?")==("salvar",false),"apontar sem clicar");
+Check(LocalButton.Parse("Clique no botão Abrir") == ("abrir",true),"botão exato");
+Check(LocalButton.Parse("Não clique no botão Abrir")==null && LocalButton.Parse("Digite clique no botão Salvar")==null,"ignorar botão negado ou ditado");
+Check(memory.TryTeach("Quando eu disser contas, abra a Calculadora",["Calculadora"],out _) && memory.Resolve("abre contas")=="abra calculadora","aprendizado na chamada");
+Check(memory.Resolve("contas")=="contas" && memory.Resolve("não abra contas")=="não abra contas","exige verbo e preserva negação");
+memory.TryTeach("Quando eu disser teste abra o terminal",["Terminal"],out _);
+Check(memory.Resolve("abra teste")=="abra teste","sem atalhos para terminal");
+memory.TryTeach("Quando eu disser Brave abra a calculadora",["Brave","Calculadora"],out _);
+Check(memory.Resolve("abra brave")=="abra brave","não substituir aplicativo");
+memory.TryTeach("esquecer atalhos de voz",[],out _);
+Check(memory.Resolve("abra contas")!="abra calculadora","esquece apelido");
 foreach(var spoken in new[]{"Abrir CloudCode","Abri CloshCode.","Abra o Claude Code","Pode abrir o ClaudeCode pra mim?"})
     Check(memory.Resolve(spoken)=="abra claude code","Claude Code local");
 foreach(var spoken in new[]{"Não abra Claude Code","Abra o Claude","Abra o OpenCode","Digite abra o Claude Code","Abra Claude Code com argumentos","Abra o código"})

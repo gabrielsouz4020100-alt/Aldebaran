@@ -32,6 +32,10 @@
 <ContentControl x:Name="Settings" HorizontalContentAlignment="Stretch"><StackPanel Spacing="10">
 <Button x:Name="VoiceButton" Click="HandsFree" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#86E4C7" Foreground="#10231D" Padding="12,10" FontWeight="SemiBold" Content="Iniciar chamada por voz"/>
 <ComboBox x:Name="Microphones" HorizontalAlignment="Stretch" DisplayMemberPath="Label" PlaceholderText="Microfone automático do Windows" AutomationProperties.Name="Microfone"/>
+<ComboBox x:Name="Recognizer" Header="Reconhecimento de voz na chamada" SelectedIndex="0" HorizontalAlignment="Stretch">
+<ComboBoxItem Content="Parakeet local · usar Whisper se indisponível"/>
+<ComboBoxItem Content="Whisper local · Base e Small"/>
+</ComboBox>
 <TextBlock x:Name="VoiceNotice" FontSize="12" TextWrapping="Wrap" Foreground="#ADC0D4"/>
 <Grid ColumnSpacing="12">
 <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>

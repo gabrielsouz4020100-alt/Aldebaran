@@ -50,6 +50,15 @@ public sealed partial class MainWindow
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
         }
+        if(BrowserTab.Request(speech) is string title){
+            Via.Text="Abas locais · Windows";Via.Visibility=Visibility.Visible;
+            using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            try{return await Task.Run(()=>Navigation.SelectBrowserTab(title,deadline.Token),deadline.Token).WaitAsync(deadline.Token);}
+            catch(OperationCanceledException) when(!token.IsCancellationRequested){return "Não consegui localizar a aba a tempo.";}
+        }
+        if(LocalButton.Parse(speech) is {} button)
+            return await ButtonRequest(button.Label,button.Click,token);
         if(words=="abra claude code"){
             if(!File.Exists(AppCommands.ClaudePath))return "Não encontrei o Claude Code em .local\\bin.";
             token.ThrowIfCancellationRequested();
@@ -91,6 +100,8 @@ public sealed partial class MainWindow
             Status.Text="Buscando "+name+" nos aplicativos do Windows…";
             Via.Text="Via Windows · comando local";
             Via.Visibility=Visibility.Visible;
+            var resumed=await Task.Run(()=>Navigation.ResumeApp(name,token),token);
+            if(resumed!=null)return resumed;
             var before=Navigation.Foreground;
             var result=await Task.Run(()=>OpenInstalled(name,token),token);
             for(int i=0;i<15 && Navigation.Foreground==before;i++)
@@ -156,16 +167,25 @@ public sealed partial class MainWindow
 
     async Task<string> ExecuteRequest(string speech,Config cfg,Conversation memory,CancellationToken token)
     {
+        if(live!=null && Regex.IsMatch(VoicePlanner.Clean(speech),@"^(quando eu (disser|falar) |listar atalhos de voz|esquecer atalhos de voz)")){
+            var apps=await installed.WaitAsync(token);
+            if(memory.TryTeach(speech,apps.Select(a=>a.Name),out var reply)){
+                Via.Text="Atalhos locais";Via.Visibility=Visibility.Visible;
+                return reply;
+            }
+        }
         var replies=new List<string>();
         foreach(var clause in Conversation.Split(speech)){
             token.ThrowIfCancellationRequested();
             var request=memory.Resolve(clause);
+            if(LocalButton.Parse(request)!=null && replies.Count>0 && replies[^1].StartsWith("Aba selecionada"))
+                await Task.Delay(120,token);
             var result=await VoiceTurn(request,cfg,token,memory.Context);
             token.ThrowIfCancellationRequested();
             memory.Remember(request,result);
             replies.Add(result);
             if(live!=null)LiveResult.Text=string.Join("\n",replies);
-            if(result.EndsWith('?') || Regex.IsMatch(result,@"^(Não |Encontrei |Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
+            if(result.EndsWith('?') || Regex.IsMatch(result,@"^(Não |Encontrei |Clique cancelado|A janela |Ative a visão|Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
         }
         return string.Join("\n",replies);
     }
@@ -190,6 +210,8 @@ public sealed partial class MainWindow
             var info=WhisperInfo();
             info.RedirectStandardInput=true;
             info.ArgumentList.Add("--call");
+            info.Environment["ALDEBARAN_ASR"]=Recognizer.SelectedIndex==1?"whisper":"auto";
+            string recognizer="Local";
             using var worker=Process.Start(info)!;
             callWorker=worker;muted=false;
             _=SupplyVocabulary(worker,token);
@@ -203,7 +225,7 @@ public sealed partial class MainWindow
             var session=live=new CallSession();
             void Report(string text){Result.Text=LiveResult.Text=text;}
             void State(string detail){
-                CallState.Text=(muted?"Microfone pausado":"● Microfone ativo · "+detail)+(session.Waiting>0?$" · {session.Waiting} na fila":"");
+                CallState.Text=recognizer+" · "+(muted?"Microfone pausado":"● Microfone ativo · "+detail)+(session.Waiting>0?$" · {session.Waiting} na fila":"");
             }
             var consumer=session.Consume(async (speech,turn)=>{
                 var work=Stopwatch.StartNew();
@@ -236,6 +258,8 @@ public sealed partial class MainWindow
                         token.ThrowIfCancellationRequested();
                         throw new InvalidOperationException("O microfone parou. Confira a entrada selecionada.");
                     }
+                    if(line.StartsWith("asr ")){recognizer=line[4..];continue;}
+                    if(line.StartsWith("asr-fallback ")){Heard.Text="Parakeet indisponível. Carregando Whisper…";continue;}
                     if(line=="listening"){
                         Mute.IsEnabled=true;Mute.Content="Silenciar";
                         State("Ouvindo");
@@ -277,6 +301,7 @@ public sealed partial class MainWindow
                     Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";
                     Prompt.Text=speech;
                     var words=VoicePlanner.Clean(speech);
+                    if(WindowIntent.Filler(words)){Heard.Text="Ouvindo…";continue;}
                     if(words is "silenciar microfone" or "silencie o microfone" or "pausar microfone"){
                         ToggleMute(sender,e);
                         continue;
