@@ -30,8 +30,14 @@ public static class AppCommands
         }
         return row[^1];
     }
+    // Explicit local launch only. Never pass dictated text to the CLI.
+    public static string ClaudePath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".local","bin","claude.exe");
+    public static bool ClaudeCode(string q)=>Regex.IsMatch(q,
+        @"^(?:abra|abre|abrir|abri|abram|inicie|iniciar|inicia|abrisse|quero abrir|preciso abrir|gostaria de abrir) (?:(?:pra|para) mim )?(?:o |a )?(?:app |aplicativo )?(?:claude|cloud|closh) ?code$");
+
     public static string? Match(string q)
     {
+        if(ClaudeCode(q))return "claude code";
         var command=Regex.Match(q,@"^(?:abra|abre|abrir|abri|abram|inicie|iniciar|inicia|abrisse|quero abrir|preciso abrir|gostaria de abrir) (?:(?:pra|para) mim )?(?:o |a |um |uma )?(?:app |aplicativo )?([a-z ]{2,36})$");
         if(!command.Success)return null;
         string name=command.Groups[1].Value;

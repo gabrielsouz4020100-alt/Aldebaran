@@ -25,7 +25,7 @@ from faster_whisper.vad import get_vad_model
 
 RATE = 16000
 SESSION = "--session" in sys.argv
-HINT = "Comandos do computador em português do Brasil. Aplicativos: ChatGPT, Brave, Calculadora, Bloco de Notas, Google Chrome, Aldebaran. Role para baixo. Pare de ouvir."
+HINT = "Comandos do computador em português do Brasil. Aplicativos: ChatGPT, Claude Code, Brave, Calculadora, Bloco de Notas, Google Chrome, Aldebaran. Role para baixo. Pare de ouvir."
 vocabulary=""
 CHUNK = 1536  # 96 ms
 taps = np.arange(-27,28)
@@ -101,6 +101,7 @@ def spoken(text):
 
 def decode(audio):
     if not audible(audio):return ""
+    original=audio
     audio=normalize(denoise(audio))
     text,score=recognize(model,audio,True)
     # A missing operand can look confident in noisy speech.
@@ -109,7 +110,7 @@ def decode(audio):
     # Retry a short, malformed launch verb with the independent recognizer.
     retry_verb = re.match(r"^(?:avery|avena|abriu|abril|inci)\b",text,re.I) and len(text.split())<=7
     if (retry_verb or incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
-        second,confidence=recognize(careful.result(),audio,False)
+        second,confidence=recognize(careful.result(),normalize(original),False)
         complete=incomplete and len(re.findall(r"\d+",second))==2 and confidence>-.62
         recovered=retry_verb and confidence>-.50 and re.match(r"^(?:abra|abre|abri|abrir|abram|inicie)\b",second,re.I)
         if second and (not text or confidence>score or complete or recovered):

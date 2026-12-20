@@ -73,6 +73,10 @@ var f=new Frame("YWJj",100,100,0,0,100,100);
 var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
 var memory=new Conversation();
+foreach(var spoken in new[]{"Abrir CloudCode","Abri CloshCode.","Abra o Claude Code","Pode abrir o ClaudeCode pra mim?"})
+    Check(memory.Resolve(spoken)=="abra claude code","Claude Code local");
+foreach(var spoken in new[]{"Não abra Claude Code","Abra o Claude","Abra o OpenCode","Digite abra o Claude Code","Abra Claude Code com argumentos","Abra o código"})
+    Check(memory.Resolve(spoken)!="abra claude code","sem abrir Claude Code indevidamente");
 Check(Conversation.Interrupt("aldebaran cancela por favor"),"cancelamento cortês");
 Check(!Conversation.Interrupt("cancela o alarme"),"preservar complemento");
 foreach(var phrase in new[]{"Abrir calculador","Abre o calculator","Abre a calculadoura","Por favor, inicie a calculadora","Abram calculadores","pode abrir a calculadra pra mim?"})

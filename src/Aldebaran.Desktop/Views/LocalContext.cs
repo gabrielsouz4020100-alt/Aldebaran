@@ -38,7 +38,7 @@ public sealed partial class MainWindow
                     if(Follow.IsOn && !muted && titles.Any(t=>t.Contains(key)))return 2;
                     return key is "chatgpt" or "brave" or "calculadora" or "bloco de notas" or "google chrome" or "microsoft edge"?1:0;
                 });
-                var hint=string.Join(", ",ranked.Take(10));
+                var hint=(File.Exists(AppCommands.ClaudePath)?"Claude Code, ":"")+string.Join(", ",ranked.Take(10));
                 if(hint!=previous){
                     await worker.StandardInput.WriteLineAsync("apps "+hint);
                     previous=hint;

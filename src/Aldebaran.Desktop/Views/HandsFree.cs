@@ -50,6 +50,15 @@ public sealed partial class MainWindow
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
         }
+        if(words=="abra claude code"){
+            if(!File.Exists(AppCommands.ClaudePath))return "Não encontrei o Claude Code em .local\\bin.";
+            token.ThrowIfCancellationRequested();
+            Via.Text="Claude Code · abertura local";Via.Visibility=Visibility.Visible;
+            using var process=Process.Start(new ProcessStartInfo(AppCommands.ClaudePath){
+                UseShellExecute=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            });
+            return "Solicitei a abertura do Claude Code.";
+        }
         if(words is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados"){
             var apps=await installed.WaitAsync(token);
             return string.Join(", ",apps.Select(a=>a.Name).Distinct().Order());
@@ -189,6 +198,7 @@ public sealed partial class MainWindow
             }
             using var reg=token.Register(StopWorker);
             int silentFrames=0;
+            bool heardVoice=false;
             var memory=new Conversation();
             var session=live=new CallSession();
             void Report(string text){Result.Text=LiveResult.Text=text;}
@@ -245,13 +255,13 @@ public sealed partial class MainWindow
                     if(line.StartsWith("level ")){
                         Meter.Value=int.Parse(line.Split(' ')[1]);
                         silentFrames=Meter.Value==0?silentFrames+1:0;
-                        if(silentFrames==80 && !session.Executing)
+                        if(!heardVoice && silentFrames==160 && !session.Executing)
                             Heard.Text="Sem sinal perceptível. Se estiver falando, encerre e escolha outro microfone.";
                         if(silentFrames==0 && Heard.Text.StartsWith("Sem sinal perceptível"))Heard.Text="Pode falar.";
                         continue;
                     }
                     if(line.StartsWith("partial\t")){Heard.Text=line[8..]+"…";continue;}
-                    if(line is "start" or "resume"){Heard.Text="Ouvindo sua frase…";continue;}
+                    if(line is "start" or "resume"){heardVoice=true;Heard.Text="Ouvindo sua frase…";continue;}
                     if(line=="decoding"){Heard.Text="Interpretando…";continue;}
                     if(line is "overflow" or "overload" or "stale"){
                         Heard.Text="Parte do áudio não chegou a tempo. Repita o pedido.";
@@ -261,7 +271,7 @@ public sealed partial class MainWindow
                     var decoded=line.Split('\t',4);
                     string speech=decoded[3].Trim();
                     if(speech.Length==0){
-                        Heard.Text=$"Fala sem transcrição confiável · {decoded[2]} ms. Confira o nível do microfone e repita.";
+                        Heard.Text=$"Ouvi sua fala, mas não reconheci o pedido · {decoded[2]} ms. Pode repetir?";
                         continue;
                     }
                     Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";

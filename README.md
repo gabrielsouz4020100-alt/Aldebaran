@@ -80,3 +80,9 @@ A comparação acima reaproveita as mesmas transcrições. Uma repetição longa
 Na rodada com limite para repetições e segunda leitura seletiva, a configuração híbrida acertou 14 de 20, com WER de 21,6%, mediana de 308 ms e P95 de 1049 ms. A carga do computador variou entre rodadas. O ensaio de quatro frases com detecção de pausa registrou mediana de 549 ms após o último som. As duas amostras de áudio com “calculator” ainda falharam, embora a transcrição escrita acione o aplicativo correto. Este conjunto serviu para ajustar as regras. A generalização para fala humana precisa de validação independente.
 
 Referências técnicas usadas para comparação incluem [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [JiWER](https://github.com/jitsi/jiwer) e [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz). Os cálculos de distância e WER são locais e não exigem instalar bibliotecas adicionais.
+
+### Claude Code e reconhecimento em duas etapas
+
+“Abra o Claude Code” inicia o executável local em %USERPROFILE%\.local\bin\claude.exe sem argumentos. A pasta inicial é a do usuário. O atalho é separado do Claude Desktop e do OpenCode. Se a transcrição resultar em “CloudCode” ou “CloshCode” junto de um verbo de abertura, o destino será Claude Code. O restante de uma frase não é enviado ao terminal.
+
+O primeiro reconhecimento usa redução de ruído. Nos casos duvidosos, a segunda leitura usa o sinal original normalizado. O programa não salva gravações. Na bateria sintética de 28 amostras, após ajustar também o vocabulário, houve 15 acertos em 20 aberturas, nenhum destino incorreto e nenhuma abertura nos oito controles negativos. Mediana de decodificação de 270 ms e P95 de 977 ms. O conjunto original não inclui Claude Code. Esses valores não medem a resposta do microfone real.
