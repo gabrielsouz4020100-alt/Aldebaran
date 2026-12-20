@@ -8,7 +8,7 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
-    static readonly string PrefPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aldebaran","settings.json");
+    static string PrefPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aldebaran","settings.json");
     readonly Preferences prefs=Preferences.Load(PrefPath);
     readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
     bool ready;

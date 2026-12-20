@@ -11,10 +11,18 @@ public sealed class CallSession
     public long QueueMs {get;private set;}
     public bool Executing=>current!=null;
     public int Waiting=>queue.Reader.Count;
-    public bool Offer(string text)=>queue.Writer.TryWrite((text,Environment.TickCount64));
+    public event Action<string>? Queued,Discarded;
+    public bool Offer(string text){
+        if(!queue.Writer.TryWrite((text,Environment.TickCount64)))return false;
+        Queued?.Invoke(text);
+        return true;
+    }
+    void Drain(){
+        while(queue.Reader.TryRead(out var waiting))Discarded?.Invoke(waiting.Speech);
+    }
     public void Interrupt()
     {
-        while(queue.Reader.TryRead(out _)){}
+        Drain();
         current?.Cancel();
     }
     public void Complete(){Interrupt();queue.Writer.TryComplete();}
@@ -24,14 +32,14 @@ public sealed class CallSession
         await foreach(var item in queue.Reader.ReadAllAsync(session)){
             session.ThrowIfCancellationRequested();
             QueueMs=Environment.TickCount64-item.At;
-            if(QueueMs>15000){report("Pedido antigo descartado. Repita se ainda precisar.");continue;}
+            if(QueueMs>15000){Discarded?.Invoke(item.Speech);report("Pedido antigo descartado. Repita se ainda precisar.");continue;}
             using var turn=CancellationTokenSource.CreateLinkedTokenSource(session);
             current=turn;
             try{await run(item.Speech,turn.Token);}
             catch(OperationCanceledException) when(!session.IsCancellationRequested){report("Ação interrompida. Continuo ouvindo.");}
             catch(OperationCanceledException){throw;}
             catch(Exception error){
-                while(queue.Reader.TryRead(out _)){}
+                Drain();
                 report(error is InvalidDataException or InvalidOperationException?error.Message:
                     "A ação falhou. Continuo ouvindo.");
             }finally{current=null;}

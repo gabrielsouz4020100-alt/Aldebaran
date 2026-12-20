@@ -38,7 +38,7 @@ public static class VoicePlanner
     }
 
     public static bool Visual(string text)=>Regex.IsMatch(Clean(text),
-        @"\b(tela|janela|visor|botao|aba|icone|pagina|aparece|aparecendo|aberto|aberta|enxerga|vejo|vendo|leia|escrito|mostrado|imagem|print|interface|aqui|isso|isto|nessa|nesta|neste|nisso|nesse|selecione|pressione|toque|clique|clica|digite|preencha|campo|menu|atual|visivel|resuma|onde fica|o que ve|o que voce ve)\b");
+        @"\b(arraste|arrastar|tecle|tecla|marque|circule|destaque|aponte|desenhe|tela|janela|visor|botao|aba|icone|pagina|aparece|aparecendo|aberto|aberta|enxerga|vejo|vendo|leia|escrito|mostrado|imagem|print|interface|aqui|isso|isto|nessa|nesta|neste|nisso|nesse|selecione|pressione|toque|clique|clica|digite|preencha|campo|menu|atual|visivel|resuma|onde fica|o que ve|o que voce ve)\b");
 
     public static string? AppRequest(string speech)
     {

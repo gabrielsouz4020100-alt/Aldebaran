@@ -93,6 +93,34 @@ internal sealed class AgentPointer : IDisposable
         await d.InvokeAsync(()=>pointer.move!((int)(rect.Left+rect.Width/2),(int)(rect.Top+rect.Height/2),label));
         await Task.Delay(label.Length==1?65:label=="Limpar"?185:310,token);
     }
+    public static async Task Circle(int x,int y,Action guard,CancellationToken token)
+    {
+        var pointer=active??throw new InvalidOperationException("Indicador indisponível.");
+        var dispatcher=await pointer.ready.Task.WaitAsync(token);
+        Window? ring=null;
+        try{
+            await dispatcher.InvokeAsync(()=>{
+                token.ThrowIfCancellationRequested();
+                guard();
+                ring=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false,Topmost=true,
+                    AllowsTransparency=true,WindowStyle=WindowStyle.None,Background=Brushes.Transparent,
+                    Left=-10000,Top=-10000,Content=new System.Windows.Shapes.Ellipse{
+                        Stroke=Brushes.Aquamarine,StrokeThickness=5,Margin=new Thickness(6),
+                        Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=6,ShadowDepth=0}}};
+                var h=new WindowInteropHelper(ring).EnsureHandle();
+                SetWindowLong(h,-20,GetWindowLong(h,-20)|0x08000020);
+                ring.Show();
+                SetWindowPos(h,-1,x-50,y-50,100,100,0x50);
+                var scale=VisualTreeHelper.GetDpi(ring);
+                int radius=(int)(50*scale.DpiScaleX);
+                SetWindowPos(h,-1,x-radius,y-radius,2*radius,2*radius,0x50);
+            });
+            for(int i=0;i<30;i++){await Task.Delay(100,token);guard();}
+        }finally{
+            if(ring!=null && !dispatcher.HasShutdownStarted)await dispatcher.InvokeAsync(()=>ring.Close());
+        }
+    }
+
     public void Dispose()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;

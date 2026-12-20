@@ -235,6 +235,83 @@ foreach(var p in Provider.All.Where(p=>!p.ChatGPT)){
     var cancel=new TaskEngine(ai,desk,(_,_)=>{stop.Cancel();return Task.FromResult(true);},_=>{});
     try{await cancel.Run(cfg,"teste",stop.Token);throw new Exception();}catch(OperationCanceledException){Check(desk.Actions==1,"parada");}
 }
+Deny(c with{Mouse=false},new("scroll","teste",text:"down"),"rolagem sem permissão");
+Deny(c,new("scroll","teste",text:"left"),"direção inválida");
+Deny(c,new("mark","teste",-1,6),"anotação fora da janela");
+SecuritySupervisor.Validate(c with{Mouse=false},new("mark","teste",7,6),f);
+var unchanged=new ProbeDesk(f);
+var probe=new Scripted([click,new("answer","sucesso indevido")]);
+var paused=await new TaskEngine(probe,unchanged,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default);
+Check(paused.StartsWith("Pausada") && unchanged.Actions==1 && probe.Index==1,"sem efeito não declara sucesso nem repete");
+var changed=new ProbeDesk(f){Change=true};
+var adapt=new Scripted([new("scroll","rolar",text:"down"),click,new("answer","verificado")]);
+var verified=await new TaskEngine(adapt,changed,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default);
+Check(verified=="verificado" && changed.Actions==2 && adapt.Images.Distinct().Count()==3,"observar, rolar, reavaliar, clicar e verificar");
+var again=new Scripted([click,click]);
+var repeated=new ProbeDesk(f){Change=true};
+Check((await new TaskEngine(again,repeated,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default)).StartsWith("Pausada") && repeated.Actions==1,"bloqueia repetição");
+var shifted=new ProbeDesk(f){Move=true};
+Check((await new TaskEngine(new Scripted([click]),shifted,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default)).StartsWith("Pausada"),"janela deslocada");
+var lost=new ProbeDesk(f){LoseFocus=true};
+try{await new TaskEngine(new Scripted([click]),lost,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default);throw new Exception("foco");}
+catch(InvalidOperationException){Check(lost.Actions==0,"perda de foco antes da ação");}
+var preferencePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+try{
+    var pref=new Preferences{Motor="NVIDIA NIM",Follow=false,Profile=1,Recognizer="Whisper",Microphone="USB"};
+    pref.Models[pref.Motor]="modelo";pref.Save(preferencePath);
+    var restored=Preferences.Load(preferencePath);
+    Check(restored.Models["NVIDIA NIM"]=="modelo" && !restored.Follow && restored.Microphone=="USB" && restored.Profile==1 && restored.Recognizer=="Whisper","preferências ao reabrir");
+    File.WriteAllText(preferencePath,"{");
+    Check(Preferences.Load(preferencePath).Motor=="ChatGPT","preferências incompletas");
+}finally{File.Delete(preferencePath);}
+var monitor=f with{Left=-1920,Top=-800,OriginalWidth=1920,OriginalHeight=1080};
+Check(Gesture.Pixel(monitor,50,50)==(-960,-260),"coordenadas negativas em monitor secundário");
+Deny(c,new("key","teste",text:"enter"),"tecla de envio bloqueada");
+Deny(c,new("drag","teste",1,1,x2:100,y2:0),"arrasto fora da imagem");
+Deny(c with{Mouse=false},new("drag","teste",1,1,x2:50,y2:30),"arrasto sem permissão");
+var held=new List<bool>();
+using(var cancelDrag=new CancellationTokenSource()){
+    try{
+        await Gesture.Drag((0,0),(50,50),(x,y)=>{if(x>0)cancelDrag.Cancel();},held.Add,()=>{},cancelDrag.Token);
+        throw new Exception("arrasto não parou");
+    }catch(OperationCanceledException){Check(held.SequenceEqual([true,false]),"solta mouse ao interromper");}
+}
+held.Clear();
+try{
+    await Gesture.Drag((0,0),(50,50),(x,y)=>{if(x>0)throw new InvalidOperationException();},held.Add,()=>{},default);
+    throw new Exception("falha não propagada");
+}catch(InvalidOperationException){Check(held.SequenceEqual([true,false]),"solta mouse após falha parcial");}
+var delayDesk=new ProbeDesk(f){Change=true,Lag=2};
+var delayResult=await new TaskEngine(new Scripted([click,new("answer","fim")]),delayDesk,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"teste",default);
+Check(delayResult=="fim" && delayDesk.Actions==1 && delayDesk.Captures==4,"espera o efeito atrasado sem repetir");
+var dragDesk=new ProbeDesk(f);
+var badDrag=await new TaskEngine(new Scripted([new("drag","teste",10,10,x2:20,y2:20)]),dragDesk,(_,_)=>Task.FromResult(true),_=>{}).Run(c,"leia a tela",default);
+Check(badDrag.StartsWith("Pausada") && dragDesk.Actions==0,"imagem não autoriza arrasto");
+var queued=new CallSession();
+var changes=new List<string>();
+queued.Queued+=s=>changes.Add("+"+s);
+queued.Discarded+=s=>changes.Add("-"+s);
+queued.Offer("um");queued.Offer("dois");queued.Interrupt();
+Check(changes.SequenceEqual(["+um","+dois","-um","-dois"]),"fila e interrupção refletidas nas tarefas");
+class Scripted(Step[] steps):IAIConnector{
+    public int Index;
+    public List<string> Images=new();
+    public Task<Step> Plan(Config config,string prompt,Frame? image,CancellationToken token){
+        Images.Add(image!.Jpeg);
+        return Task.FromResult(steps[Index++]);
+    }
+}
+class ProbeDesk(Frame image):IDesktop{
+    public int Actions;
+    public bool Change,Move,LoseFocus;
+    public int Lag,Captures;
+    public Task<Frame> Capture(CancellationToken token)=>Task.FromResult(image with{
+        Jpeg=Change?Convert.ToBase64String([(byte)(++Captures<=Lag+1?0:Actions)]):image.Jpeg, Left=Move?Actions:0});
+    public Task Execute(Step s,Frame before,CancellationToken token){
+        if(LoseFocus)throw new InvalidOperationException("Foco alterado");
+        Actions++;return Task.CompletedTask;
+    }
+}
 class CatalogHandler(Provider provider):HttpMessageHandler{
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken t){
         if(r.Method!=HttpMethod.Get || r.RequestUri!.Host!=new Uri(provider.Url).Host ||
@@ -247,7 +324,7 @@ class CatalogHandler(Provider provider):HttpMessageHandler{
 }
 class Desk(Frame frame):IDesktop{
     public int Actions,Captures;
-    public Task<Frame> Capture(CancellationToken token){Captures++;return Task.FromResult(frame);}
+    public Task<Frame> Capture(CancellationToken token){Captures++;return Task.FromResult(Actions==0?frame:frame with{Jpeg="YWJjZA=="});}
     public Task Execute(Step s,Frame f,CancellationToken token){Actions++;return Task.CompletedTask;}
 }
 class Fake(Provider p):HttpMessageHandler{

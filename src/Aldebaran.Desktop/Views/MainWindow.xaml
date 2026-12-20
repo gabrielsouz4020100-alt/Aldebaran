@@ -29,6 +29,24 @@
 </StackPanel></Border>
 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
 <StackPanel Spacing="14" Padding="0,0,12,0">
+<Grid x:Name="LiveEntry" Visibility="Collapsed" ColumnSpacing="8">
+<Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<TextBox x:Name="LiveInput" PlaceholderText="Adicionar pedido ou corrigir com “na verdade…”" MaxLength="4000"/>
+<Button Grid.Column="1" Content="Adicionar" Click="SendLive"/>
+</Grid>
+<Expander Header="Tarefas e notas" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+<StackPanel Spacing="8">
+<ComboBox x:Name="JobList" SelectionChanged="JobSelected" PlaceholderText="Tarefas recentes" HorizontalAlignment="Stretch"/>
+<TextBox x:Name="JobTitle" Header="Título" MaxLength="90" TextChanged="EditJob"/>
+<TextBox x:Name="JobNotes" Header="Notas para retomar" AcceptsReturn="True" MaxLength="1200" TextChanged="EditJob"/>
+<TextBlock x:Name="JobStatus" TextWrapping="Wrap" Foreground="#86E4C7"/>
+<StackPanel Orientation="Horizontal" Spacing="12">
+<Button Content="Retomar no editor" Click="RestoreJob"/>
+<Button Content="Excluir tarefa" Click="RemoveJob"/>
+</StackPanel>
+<TextBlock Text="Últimos 20 pedidos protegidos nesta conta do Windows. Revise o pedido antes de reenviar." TextWrapping="Wrap" FontSize="12"/>
+</StackPanel>
+</Expander>
 <ContentControl x:Name="Settings" HorizontalContentAlignment="Stretch"><StackPanel Spacing="10">
 <Button x:Name="VoiceButton" Click="HandsFree" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#86E4C7" Foreground="#10231D" Padding="12,10" FontWeight="SemiBold" Content="Iniciar chamada por voz"/>
 <TextBlock x:Name="Saved" FontSize="12" Foreground="#86E4C7" Text="Preferências automáticas"/>
@@ -78,8 +96,8 @@
 <ComboBox x:Name="WindowsList" HorizontalAlignment="Stretch" PlaceholderText="Escolha uma janela aberta" DisplayMemberPath="Title"/>
 <Button Grid.Column="1" Content="Atualizar" Click="Refresh"/>
 </Grid>
-<StackPanel Orientation="Horizontal" Spacing="14"><CheckBox x:Name="Mouse" Content="Clicar"/><CheckBox x:Name="Keyboard" Content="Preencher campo vazio"/></StackPanel>
-<TextBlock Text="A janela inteira será enviada ao motor a cada passo. Cada ação exige confirmação." TextWrapping="Wrap" Foreground="#B7C7DA"/>
+<StackPanel Orientation="Horizontal" Spacing="14"><CheckBox x:Name="Mouse" Content="Clicar, arrastar e rolar"/><CheckBox x:Name="Keyboard" Content="Teclas e texto"/></StackPanel>
+<TextBlock Text="O motor recebe a janela selecionada a cada passo. Você confirma cada ação. Peça “circule” para destacar sem clicar." TextWrapping="Wrap" Foreground="#B7C7DA"/>
 </StackPanel>
 </StackPanel></Border>
 <TextBox x:Name="Prompt" Header="O que você quer fazer?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="160" PlaceholderText="Escreva ou dite seu pedido…"/>

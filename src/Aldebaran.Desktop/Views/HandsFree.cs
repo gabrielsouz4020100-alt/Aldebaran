@@ -113,8 +113,8 @@ public sealed partial class MainWindow
             if(!Follow.IsOn)return "Visão pausada. Diga “ativar visão”.";
             RefreshFocus();
             if(current==null)return "Traga a janela desejada para a frente e repita.";
-            bool type=Regex.IsMatch(words,@"\b(digite|preencha|escreva)\b");
-            bool click=type || Regex.IsMatch(words,@"\b(clique|clica|toque|pressione|selecione)\b");
+            bool type=Regex.IsMatch(words,@"\b(digite|preencha|escreva|tecle|tecla|tab)\b");
+            bool click=type || Regex.IsMatch(words,@"\b(clique|clica|toque|pressione|selecione|role|rolar|desca|suba|arraste|arrastar)\b");
             return await Inspect(current,speech,config with{Screen=true,Mouse=click,Keyboard=type},token);
         }
         Status.Text= "Consultando · "+config.Provider.Name;
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
             callWorker.StandardInput.WriteLine(muted?"resume":"mute");
             CallState.Text=muted?"Retomando…":"Pausando microfone…";
             muted=!muted;
-            if(muted)ResetVision();
+            if(muted){visionRequest?.Cancel();ResetVision();}
         }catch(IOException){StopNow();}
     }
     void InterruptTurn(object sender,RoutedEventArgs e)
@@ -193,10 +193,12 @@ public sealed partial class MainWindow
                 await Task.Delay(120,token);
             var result=await VoiceTurn(request,cfg,token,memory.Context);
             token.ThrowIfCancellationRequested();
+            if(result.StartsWith("Aba selecionada") || result.StartsWith("Janela selecionada"))
+                ProgressJob("Conferido · "+result);
             memory.Remember(request,result);
             replies.Add(result);
             if(live!=null)LiveResult.Text=string.Join("\n",replies);
-            if(result.EndsWith('?') || Regex.IsMatch(result,@"^(Não |Encontrei |Clique cancelado|A janela |Ative a visão|Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
+            if(result.EndsWith('?') || Regex.IsMatch(result,@"^(Pausada|Não |Encontrei |Clique cancelado|A janela |Ative a visão|Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
         }
         return string.Join("\n",replies);
     }
@@ -234,6 +236,8 @@ public sealed partial class MainWindow
             bool heardVoice=false;
             var memory=NewConversation();
             var session=live=new CallSession();
+            session.Queued+=Enqueued;
+            session.Discarded+=Discarded;
             void Report(string text){Result.Text=LiveResult.Text=text;}
             void State(string detail){
                 CallState.Text=recognizer+" · "+(muted?"Microfone pausado":"● Microfone ativo · "+detail)+(session.Waiting>0?$" · {session.Waiting} na fila":"");
@@ -246,7 +250,7 @@ public sealed partial class MainWindow
                 await pointer.Idle("Executando",turn);
                 Via.Visibility=Visibility.Collapsed;
                 try{
-                    var response=await ExecuteRequest(speech,cfg,memory,turn);
+                    var response=await Track(speech,()=>ExecuteRequest(speech,cfg,memory,turn));
                     turn.ThrowIfCancellationRequested();
                     Report(response);
                     Status.Text=$"Fila {session.QueueMs} ms · Ação em {work.Elapsed.TotalSeconds:0.0} s · "+(Via.Visibility==Visibility.Visible?Via.Text:provider.Name);
@@ -317,6 +321,11 @@ public sealed partial class MainWindow
                         ToggleMute(sender,e);
                         continue;
                     }
+                    if(words is "retomar tarefa" or "retome a tarefa"){
+                        RestoreJob(sender,e);
+                        LiveResult.Text="Confira a tarefa no editor antes de adicionar.";
+                        continue;
+                    }
                     if(Conversation.Interrupt(words)){
                         InterruptTurn(sender,e);
                         continue;
@@ -328,7 +337,7 @@ public sealed partial class MainWindow
                         if(correction.Length==0)continue;
                         speech=correction;
                     }
-                    if(dialog!=null){
+                    if(dialog!=null && correction==speech){
                         Heard.Text="Ação aguardando confirmação na tela. Diga cancelar para interromper.";
                         continue;
                     }

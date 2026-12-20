@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
         Profiles.Items.Add("Conta principal");
         for(int i=1;Directory.Exists(ChatGptClient.Home(i));i++)Profiles.Items.Add($"Conta {i+1}");
         RestoreSettings();
+        InitJobs();
         timer.Tick+=(_,_)=>{
             if(WindowDesktop.GetAsyncKeyState(27)<0 || running?.IsCancellationRequested==true) StopNow();
         };
@@ -92,6 +93,7 @@ public sealed partial class MainWindow : Window
         Settings.IsEnabled=false;
         Stop.IsEnabled=true;
         if(call){
+            LiveEntry.Visibility=Visibility.Visible;
             Stop.Content="Encerrar · Esc";
             BreakAction.Visibility=LiveResult.Visibility=CallState.Visibility=Mute.Visibility=Visibility.Visible;
             Mute.Content="Silenciar";Mute.IsEnabled=false;
@@ -110,6 +112,7 @@ public sealed partial class MainWindow : Window
             timer.Stop();
             Meter.Visibility=Heard.Visibility=Visibility.Collapsed;
             BreakAction.Visibility=LiveResult.Visibility=CallState.Visibility=Mute.Visibility=Visibility.Collapsed;
+            LiveEntry.Visibility=Visibility.Collapsed;
             Stop.Content="Parar   Esc";
             running=null;
             Settings.IsEnabled=true;
@@ -134,12 +137,12 @@ public sealed partial class MainWindow : Window
             using var pointer=AgentPointer.Start(token);
             await pointer.Idle("Executando",token);
             if(!c.Screen){
-                Result.Text=await ExecuteRequest(Prompt.Text,c,NewConversation(),token);
+                Result.Text=await Track(Prompt.Text,()=>ExecuteRequest(Prompt.Text,c,NewConversation(),token));
                 return;
             }
             SecuritySupervisor.Check(c);
             if(!Follow.IsOn)throw new InvalidOperationException("A visão está pausada.");
-            Result.Text=await Inspect(target!,Prompt.Text,c,token);
+            Result.Text=await Track(Prompt.Text,()=>Inspect(target!,Prompt.Text,c,token));
         });
     }
     async Task<bool> Confirm(Step s,Core.Frame f,Target target,CancellationToken token)
@@ -147,9 +150,13 @@ public sealed partial class MainWindow : Window
         Activate();
         using var source=new MemoryStream(Convert.FromBase64String(f.Jpeg));
         using var bmp=new System.Drawing.Bitmap(source);
-        if(s.action=="click"){
+        if(s.action is "click" or "mark" or "drag"){
             using var g=System.Drawing.Graphics.FromImage(bmp);
             using var pen=new System.Drawing.Pen(System.Drawing.Color.Red,4);
+            if(s.action=="drag"){
+                pen.EndCap=System.Drawing.Drawing2D.LineCap.ArrowAnchor;
+                g.DrawLine(pen,s.x!.Value,s.y!.Value,s.x2!.Value,s.y2!.Value);
+            }
             g.DrawEllipse(pen,s.x!.Value-16,s.y!.Value-16,32,32);
         }
         using var stream=new MemoryStream();
@@ -161,8 +168,13 @@ public sealed partial class MainWindow : Window
         void Line(string text)=>panel.Children.Add(new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap});
         Line(target.Title);
         panel.Children.Add(new Image{Source=image,MaxHeight=250});
-        Line(s.action=="click"?$"Clicar no círculo vermelho ({s.x}, {s.y})":$"Preencher o campo vazio selecionado pelo agente:\n«{s.text}»");
-        Line("Modelo: "+s.message);
+        Line(s.action switch{
+            "drag"=>"Arrastar o mouse na direção da seta. O efeito pode ser parcial se você interromper.",
+            "key"=>"Pressionar "+s.text+" no controle em foco",
+            "mark"=>"Destacar o ponto indicado por três segundos, sem clicar",
+            "scroll"=>s.text=="down"?"Rolar para baixo":"Rolar para cima",
+            _=>s.action=="click"?$"Clicar no círculo vermelho ({s.x}, {s.y})":$"Preencher o campo vazio selecionado pelo agente:\n«{s.text}»"});
+        Line("Proposta · "+s.message);
         token.ThrowIfCancellationRequested();
         dialog=new ContentDialog{XamlRoot=Root.XamlRoot,Title="Autorizar este passo?",Content=new ScrollViewer{Content=panel,MaxHeight=420},
             PrimaryButtonText="Permitir uma vez",CloseButtonText="Parar",DefaultButton=ContentDialogButton.Close};

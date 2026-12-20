@@ -41,12 +41,15 @@ public sealed partial class MainWindow
                 await Task.Delay(850,ct);
                 return "Apontei para "+label+".";
             }
-            var frame=await new WindowDesktop(target).Capture(ct);
+            var surface=new WindowDesktop(target);
+            var frame=await surface.Capture(ct);
             int x=(int)((rect.Left+rect.Width/2-frame.Left)*frame.Width/frame.OriginalWidth);
             int y=(int)((rect.Top+rect.Height/2-frame.Top)*frame.Height/frame.OriginalHeight);
             if(x<0 || y<0 || x>=frame.Width || y>=frame.Height)return "Não consigo confirmar a posição do botão.";
             var step=new Step("click","Windows · botão "+label,x,y);
             if(!await Confirm(step,frame,target,ct))return "Clique cancelado.";
+            var h=Navigation.Foreground;
+            if(h!=target.Handle && h!=WinRT.Interop.WindowNative.GetWindowHandle(this))return "Não cliquei. Outra janela assumiu o foco.";
             await Task.Run(async ()=>{
                 await Navigation.Focus(target,ct);
                 await AgentPointer.Show(rect,label,ct);
@@ -57,7 +60,17 @@ public sealed partial class MainWindow
                 ct.ThrowIfCancellationRequested();
                 ((InvokePattern)invoke).Invoke();
             },ct);
-            return "Acionei "+label+".";
+            foreach(int delay in new[]{120,260,550}){
+                await Task.Delay(delay,ct);
+                if(Navigation.Foreground!=target.Handle)break;
+                var after=await surface.Capture(ct);
+                if(after.Left==frame.Left && after.Top==frame.Top && after.OriginalWidth==frame.OriginalWidth &&
+                   after.OriginalHeight==frame.OriginalHeight && after.Jpeg!=frame.Jpeg){
+                    ProgressJob("Verificado · Imagem alterada após o clique");
+                    return "Acionei "+label+". A janela mudou. Confira o resultado.";
+                }
+            }
+            return "Pausada · clique enviado, mas não confirmei o efeito. Não repeti.";
         }catch(TimeoutException){return "A janela demorou a responder. Não cliquei.";}
         finally{visionRequest=null;}
     }
