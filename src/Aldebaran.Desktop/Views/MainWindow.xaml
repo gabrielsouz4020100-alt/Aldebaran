@@ -1,11 +1,11 @@
 <Window x:Class="Aldebaran.Desktop.Views.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Aldebaran · Voz livre">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Aldebaran">
 <Grid x:Name="Root" Background="#10151D" RequestedTheme="Dark" Padding="24" RowSpacing="14">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <Grid>
 <StackPanel Orientation="Horizontal" Spacing="12">
-<FontIcon Glyph="&#xE9D9;" Foreground="#86E4C7" FontSize="25"/>
+<Image Source="ms-appx:///mouse.png" Width="32" Height="32"/>
 <TextBlock Text="Aldebaran" FontSize="24" FontWeight="SemiBold"/>
 </StackPanel>
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
@@ -31,6 +31,7 @@
 <StackPanel Spacing="14" Padding="0,0,12,0">
 <ContentControl x:Name="Settings" HorizontalContentAlignment="Stretch"><StackPanel Spacing="10">
 <Button x:Name="VoiceButton" Click="HandsFree" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#86E4C7" Foreground="#10231D" Padding="12,10" FontWeight="SemiBold" Content="Iniciar chamada por voz"/>
+<TextBlock x:Name="Saved" FontSize="12" Foreground="#86E4C7" Text="Preferências automáticas"/>
 <ComboBox x:Name="Microphones" HorizontalAlignment="Stretch" DisplayMemberPath="Label" PlaceholderText="Microfone automático do Windows" AutomationProperties.Name="Microfone"/>
 <ComboBox x:Name="Recognizer" Header="Reconhecimento de voz na chamada" SelectedIndex="0" HorizontalAlignment="Stretch">
 <ComboBoxItem Content="Parakeet local · usar Whisper se indisponível"/>
@@ -62,7 +63,8 @@
 </StackPanel>
 <TextBlock Text="O roteador pode escolher provedores externos diferentes a cada passo." TextWrapping="Wrap" Foreground="#ADC0D4"/>
 </StackPanel>
-<PasswordBox x:Name="Key" Header="Chave da API · somente nesta sessão" PasswordChanged="ClearModels"/>
+<PasswordBox x:Name="Key" Header="Chave da API" PasswordChanged="ClearModels"/>
+<CheckBox x:Name="KeepKey" Content="Lembrar chave nesta conta do Windows"/>
 <Button Content="Buscar modelos da API" Click="LoadModels"/>
 <TextBlock x:Name="CatalogStatus" TextWrapping="Wrap"/>
 <AutoSuggestBox x:Name="Catalog" PlaceholderText="Filtrar por nome do modelo" Visibility="Collapsed" TextChanged="SearchModels" SuggestionChosen="PickModel" QuerySubmitted="SubmitModel"/>

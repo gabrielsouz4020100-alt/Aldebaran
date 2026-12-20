@@ -1,0 +1,108 @@
+using Aldebaran.Desktop.Core;
+using Microsoft.UI.Xaml;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Aldebaran.Desktop.Views;
+
+public sealed partial class MainWindow
+{
+    static readonly string PrefPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aldebaran","settings.json");
+    readonly Preferences prefs=Preferences.Load(PrefPath);
+    readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
+    bool ready;
+    bool loadingMotor;
+    string? lastProvider;
+
+    void RestoreSettings()
+    {
+        Follow.IsOn=prefs.Follow;
+        Recognizer.SelectedIndex=prefs.Recognizer=="Whisper"?1:0;
+        Profiles.SelectedIndex=prefs.Profile>=0 && prefs.Profile<Profiles.Items.Count?prefs.Profile:0;
+        Motor.ItemsSource=Provider.All;
+        Motor.SelectedItem=Provider.All.FirstOrDefault(p=>p.Name==prefs.Motor)??Provider.All[0];
+        saveTimer.Tick+=(_,_)=>SaveSettings();
+        Follow.Toggled+=(_,_)=>Changed();
+        Recognizer.SelectionChanged+=(_,_)=>Changed();
+        Profiles.SelectionChanged+=(_,_)=>Changed();
+        Microphones.SelectionChanged+=(_,_)=>Changed();
+        Key.PasswordChanged+=(_,_)=>Changed();
+        KeepKey.Click+=(_,_)=>SaveSettings();
+        Model.TextChanged+=(_,_)=>Changed();
+        ready=true;
+        Changed();
+    }
+
+    void Changed()
+    {
+        if(!ready || loadingMotor)return;
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    void CaptureProvider()
+    {
+        if(lastProvider==null)return;
+        prefs.Models[lastProvider]=Model.Text.Trim();
+        if(KeepKey.IsChecked==true && Key.Password.Length>0){
+            var bytes=Encoding.UTF8.GetBytes(Key.Password);
+            try{
+                prefs.ProtectedKeys[lastProvider]=Convert.ToBase64String(ProtectedData.Protect(bytes,
+                    Encoding.UTF8.GetBytes(lastProvider),DataProtectionScope.CurrentUser));
+            }finally{CryptographicOperations.ZeroMemory(bytes);}
+        }else prefs.ProtectedKeys.Remove(lastProvider);
+    }
+
+    void SaveSettings()
+    {
+        saveTimer.Stop();
+        if(!ready || loadingMotor || Motor.SelectedItem is not Provider p)return;
+        try{
+            CaptureProvider();
+            prefs.Motor=p.Name;
+            prefs.Profile=SelectedProfile;
+            prefs.Follow=Follow.IsOn;
+            prefs.Recognizer=Recognizer.SelectedIndex==1?"Whisper":"Parakeet";
+            if(Microphones.SelectedItem is AudioDevice mic){
+                prefs.Microphone=mic.Label;
+                prefs.MicrophoneId=mic.Id;
+            }
+            prefs.Save(PrefPath);
+            Saved.Text="Preferências salvas";
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or CryptographicException){
+            Saved.Text="Falha ao salvar preferências";
+        }
+    }
+
+    void LoadProvider(Provider p)
+    {
+        loadingMotor=true;
+        try{
+            if(ready && lastProvider!=p.Name)CaptureProvider();
+            lastProvider=p.Name;
+            var model=prefs.Models.GetValueOrDefault(p.Name);
+            if(p.ChatGPT && model!=null && GptChoices.Items.Contains(model))GptChoices.SelectedItem=model;
+            Model.Text=p.ChatGPT?(string?)GptChoices.SelectedItem??"padrão":model??p.Example;
+            Key.Password="";
+            KeepKey.IsChecked=false;
+            if(prefs.ProtectedKeys.TryGetValue(p.Name,out var encrypted)){
+                var bytes=ProtectedData.Unprotect(Convert.FromBase64String(encrypted),Encoding.UTF8.GetBytes(p.Name),DataProtectionScope.CurrentUser);
+                try{Key.Password=Encoding.UTF8.GetString(bytes);KeepKey.IsChecked=true;}
+                finally{CryptographicOperations.ZeroMemory(bytes);}
+            }
+        }catch(Exception e) when(e is FormatException or CryptographicException){
+            lastProvider=p.Name;
+            Key.Password="";
+            KeepKey.IsChecked=false;
+            Saved.Text="Informe a chave novamente";
+        }finally{loadingMotor=false;}
+        Changed();
+    }
+
+    static Dictionary<string,string> RuntimePaths()
+    {
+        var path=Path.Combine(AppContext.BaseDirectory,"runtime.local.json");
+        return File.Exists(path)?JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(path))??new():new();
+    }
+}

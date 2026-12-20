@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>mouse.ico</ApplicationIcon>
+    <AssemblyTitle>Aldebaran</AssemblyTitle>
+    <Product>Aldebaran</Product>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -18,7 +21,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
-    <None Update="LICENSE;Freefall-MIT.txt;voice.py;PROVENIENCIA.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="mouse.ico;mouse.png;LICENSE;Freefall-MIT.txt;voice.py;PROVENIENCIA.md" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261201100" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250310001" />
   </ItemGroup>

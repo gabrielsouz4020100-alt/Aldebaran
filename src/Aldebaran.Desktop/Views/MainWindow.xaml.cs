@@ -16,19 +16,17 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Follow.IsOn=true;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"mouse.ico"));
         focusTimer.Tick+=(_,_)=>RefreshFocus();
         Root.Loaded+=(_,_)=>{RefreshFocus();focusTimer.Start();LoadMicrophones();};
         AppWindow.Resize(new(745,830));
         Profiles.Items.Add("Conta principal");
         for(int i=1;Directory.Exists(ChatGptClient.Home(i));i++)Profiles.Items.Add($"Conta {i+1}");
-        Profiles.SelectedIndex=0;
-        Motor.ItemsSource=Provider.All;
-        Motor.SelectedIndex=0;
+        RestoreSettings();
         timer.Tick+=(_,_)=>{
             if(WindowDesktop.GetAsyncKeyState(27)<0 || running?.IsCancellationRequested==true) StopNow();
         };
-        Closed+=(_,_)=>{focusTimer.Stop();StopNow();};
+        Closed+=(_,_)=>{SaveSettings();focusTimer.Stop();StopNow();};
         if(Environment.GetCommandLineArgs().Contains("--voz"))
             Root.Loaded+=StartVoiceOnce;
     }
@@ -54,9 +52,9 @@ public sealed partial class MainWindow : Window
     async void SwitchMotor(object sender,SelectionChangedEventArgs e)
     {
         if(Motor.SelectedItem is not Provider p) return;
-        Model.Text=p.ChatGPT?(string?)GptChoices.SelectedItem??"padrão":p.Example;
+        LoadProvider(p);
         ResetCatalog();
-        Key.Password="";
+
         Key.PlaceholderText=p.GetKey("").Length>0?"Chave do Windows detectada · deixe em branco para usar":"Cole a chave deste serviço";
         Strategies.Visibility=p.Router?Visibility.Visible:Visibility.Collapsed;
         VoiceNotice.Text=(p.Remote?"Texto e transcrição podem ser enviados ao "+p.Name+". ":"Servidor local. ")+
@@ -187,15 +185,20 @@ public sealed partial class MainWindow : Window
             var devices=System.Text.Json.JsonSerializer.Deserialize<List<AudioDevice>>(json)??new();
             devices.Insert(0,new AudioDevice(-1,"Automático · microfone padrão do Windows"));
             Microphones.ItemsSource=devices;
-            Microphones.SelectedIndex=0;
+            Microphones.SelectedItem=devices.FirstOrDefault(x=>x.Id==prefs.MicrophoneId && x.Label==prefs.Microphone)
+                ??devices.FirstOrDefault(x=>x.Label==prefs.Microphone)??devices[0];
         } catch { Microphones.PlaceholderText="Usando microfone padrão"; }
     }
     ProcessStartInfo WhisperInfo()
     {
-            var python=Environment.GetEnvironmentVariable("ALDEBARAN_PYTHON") ??
+            var paths=RuntimePaths();
+            var python=Environment.GetEnvironmentVariable("ALDEBARAN_PYTHON") ?? paths.GetValueOrDefault("python") ??
                 Path.Combine(AppContext.BaseDirectory,@"venv\Scripts\python.exe");
             if(!File.Exists(python)) throw new InvalidOperationException("Configure ALDEBARAN_PYTHON para o ambiente Whisper.");
             var info=new ProcessStartInfo(python){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
+            if(paths.TryGetValue("modules",out var modules))info.Environment["PYTHONPATH"]=modules;
+            if(paths.TryGetValue("model",out var model) && !info.Environment.ContainsKey("ALDEBARAN_PARAKEET"))
+                info.Environment["ALDEBARAN_PARAKEET"]=model;
             info.ArgumentList.Add("-B");
             info.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory,"voice.py"));
             info.Environment["PYTHONIOENCODING"]="utf-8";

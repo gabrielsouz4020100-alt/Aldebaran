@@ -31,12 +31,17 @@ static class Navigation
         SetForegroundWindow(handle);
         for(int n=0;n<12 && GetForegroundWindow()!=handle;n++){
             await Task.Delay(50,token);
-            if(n==3 && previous==GetForegroundWindow()){
+            var active=GetForegroundWindow();
+            if(active==handle)break;
+            if(active!=previous && active!=0)break; // Do not fight a manual switch.
+            if(n==1)ShowWindowAsync(handle,5); // SW_SHOW preserves maximized windows.
+            if(n==3){
                 try{AutomationElement.FromHandle(handle).SetFocus();}
                 catch(InvalidOperationException){}
             }
+            if(n==5 && GetForegroundWindow()==previous)SetForegroundWindow(handle);
         }
-        if(GetForegroundWindow()!=handle) throw new InvalidOperationException("O Windows não trouxe a janela para frente.");
+        if(GetForegroundWindow()!=handle) throw new InvalidOperationException("O Windows não ativou a janela. Se houver uma caixa de diálogo, feche-a e repita.");
         if(action=="Janela" || action=="Retomar")return;
         var r=AutomationElement.FromHandle(handle).Current.BoundingRectangle;
         if(!r.IsEmpty) await AgentPointer.Show(new System.Windows.Rect(r.Left+Math.Min(r.Width/2,160),r.Top+30,2,2),action,token);
