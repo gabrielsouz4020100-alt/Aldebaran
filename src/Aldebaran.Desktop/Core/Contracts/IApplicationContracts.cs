@@ -21,7 +21,7 @@ public record Provider(string Name, string Url, string Example, bool Remote=fals
         new("Anthropic", "https://api.anthropic.com/v1/messages", "claude-sonnet-4-6", true, true)
     ];
 }
-public record Config(Provider Provider,string Model,string Key,bool External,bool Screen,bool Mouse,bool Keyboard);
+public record Config(Provider Provider,string Model,string Key,bool External,bool Screen,bool Mouse,bool Keyboard,int Profile=0);
 public record Frame(string Jpeg,int Width,int Height,int Left,int Top,int OriginalWidth,int OriginalHeight);
 public record Step(string action,string message,int? x=null,int? y=null,string? text=null);
 public interface IDesktop

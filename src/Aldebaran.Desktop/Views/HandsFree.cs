@@ -8,22 +8,32 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
-    static string OpenInstalled(string name,CancellationToken token)
+    readonly Task<List<(string Id,string Name)>> installed=Task.Run(IndexApps);
+    static List<(string Id,string Name)> IndexApps()
     {
-        var requested=VoicePlanner.Clean(name);
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
         dynamic folder=shell.NameSpace("shell:AppsFolder");
         var matches=new List<(string Id,string Name)>();
         foreach(dynamic item in folder.Items()){
-            token.ThrowIfCancellationRequested();
             string title=item.Name;
-            if(VoicePlanner.Clean(title)!=requested) continue;
+            if(string.IsNullOrWhiteSpace(title))continue;
+            var requested=VoicePlanner.Clean(title);
             string id=item.Path;
             if(Regex.IsMatch(id,@"\A[A-Za-z0-9][A-Za-z0-9._-]*(?:![a-zA-Z0-9._-]+)?\z") &&
                 !Regex.IsMatch(requested,@"\b(terminal|powershell|prompt|instalador|configuracoes|desinstalar|uninstall|cmd|console|script|administrador|remover|setup|install|regedit|executar)\b"))
                 matches.Add((id,title));
         }
-        if(matches.Count!=1) throw new InvalidOperationException("Não encontrei um aplicativo compatível com esse nome.");
+        return matches;
+    }
+    async Task<string> OpenInstalled(string name,CancellationToken token)
+    {
+        var requested=VoicePlanner.Clean(name);
+        var apps=await installed.WaitAsync(token);
+        var matches=apps.Where(a=>VoicePlanner.Clean(a.Name)==requested).ToList();
+        if(matches.Count!=1){
+            var options=apps.Where(a=>VoicePlanner.Clean(a.Name).Contains(requested)).Select(a=>a.Name).Distinct().Take(3).ToArray();
+            throw new InvalidOperationException(options.Length==0?"Não reconheci esse aplicativo. Repita o nome ou diga ‘listar aplicativos’.":"Qual você quis dizer? "+string.Join(", ",options));
+        }
         var entry=matches[0];
         token.ThrowIfCancellationRequested();
         using var launch=Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
@@ -39,6 +49,19 @@ public sealed partial class MainWindow
         }
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
+        }
+        if(words is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados"){
+            var apps=await installed.WaitAsync(token);
+            return string.Join(", ",apps.Select(a=>a.Name).Distinct().Order());
+        }
+        if(words is "quais janelas estao abertas" or "liste as janelas" or "o que esta aberto")
+            return string.Join(" · ",await Task.Run(()=>WindowDesktop.List().Select(w=>w.Title).Take(12).ToArray(),token));
+        if(words is "qual janela esta aberta" or "onde estou" or "qual a janela atual" or "qual aplicativo esta aberto" or "leia a tela" or "leia o texto da tela" or "o que esta escrito na tela"){
+            RefreshFocus();
+            if(!Follow.IsOn || current==null)return "Ative a visão e selecione uma janela.";
+            Via.Text="Visão local · Windows";Via.Visibility=Visibility.Visible;
+            if(!words.Contains("tela"))return "Janela em foco · "+current.Title;
+            return await LocalText(current,token);
         }
         if(VoicePlanner.Arithmetic(speech) is string expression){
             Status.Text="Calculando · "+expression;
@@ -112,6 +135,7 @@ public sealed partial class MainWindow
             callWorker.StandardInput.WriteLine(muted?"resume":"mute");
             CallState.Text=muted?"Retomando…":"Pausando microfone…";
             muted=!muted;
+            if(muted)ResetVision();
         }catch(IOException){StopNow();}
     }
     void InterruptTurn(object sender,RoutedEventArgs e)
@@ -142,7 +166,7 @@ public sealed partial class MainWindow
         if(running!=null) return;
         var provider=(Provider)Motor.SelectedItem;
         var model=provider.Router && Model.Text.Trim()=="auto"?"auto:fast":Model.Text.Trim();
-        var cfg=new Config(provider,model,provider.GetKey(Key.Password),true,false,false,false);
+        var cfg=new Config(provider,model,provider.GetKey(Key.Password),true,false,false,false,SelectedProfile);
         await Busy(async token=>{
             using var pointer=AgentPointer.Start(token);
             await pointer.Idle("Iniciando",token);
@@ -159,10 +183,12 @@ public sealed partial class MainWindow
             info.ArgumentList.Add("--call");
             using var worker=Process.Start(info)!;
             callWorker=worker;muted=false;
+            _=SupplyVocabulary(worker,token);
             void StopWorker(){
                 try{if(!worker.HasExited)worker.Kill(true);}catch(InvalidOperationException){}
             }
             using var reg=token.Register(StopWorker);
+            int silentFrames=0;
             var memory=new Conversation();
             var session=live=new CallSession();
             void Report(string text){Result.Text=LiveResult.Text=text;}
@@ -180,7 +206,10 @@ public sealed partial class MainWindow
                     var response=await ExecuteRequest(speech,cfg,memory,turn);
                     turn.ThrowIfCancellationRequested();
                     Report(response);
-                    Status.Text=$"Ação em {work.Elapsed.TotalSeconds:0.0} s · "+(Via.Visibility==Visibility.Visible?Via.Text:provider.Name);
+                    Status.Text=$"Fila {session.QueueMs} ms · Ação em {work.Elapsed.TotalSeconds:0.0} s · "+(Via.Visibility==Visibility.Visible?Via.Text:provider.Name);
+                }catch(Exception) when(!turn.IsCancellationRequested){
+                    Status.Text=$"Pedido interrompido após {work.Elapsed.TotalSeconds:0.0} s · confira o resultado";
+                    throw;
                 }finally{
                     BreakAction.IsEnabled=false;
                     if(!token.IsCancellationRequested){
@@ -215,6 +244,10 @@ public sealed partial class MainWindow
                     if(muted)continue;
                     if(line.StartsWith("level ")){
                         Meter.Value=int.Parse(line.Split(' ')[1]);
+                        silentFrames=Meter.Value==0?silentFrames+1:0;
+                        if(silentFrames==80 && !session.Executing)
+                            Heard.Text="Sem sinal perceptível. Se estiver falando, encerre e escolha outro microfone.";
+                        if(silentFrames==0 && Heard.Text.StartsWith("Sem sinal perceptível"))Heard.Text="Pode falar.";
                         continue;
                     }
                     if(line.StartsWith("partial\t")){Heard.Text=line[8..]+"…";continue;}
@@ -227,7 +260,10 @@ public sealed partial class MainWindow
                     if(!line.StartsWith("final\t"))continue;
                     var decoded=line.Split('\t',4);
                     string speech=decoded[3].Trim();
-                    if(speech.Length==0){Heard.Text="Não entendi bem. Pode repetir?";continue;}
+                    if(speech.Length==0){
+                        Heard.Text=$"Fala sem transcrição confiável · {decoded[2]} ms. Confira o nível do microfone e repita.";
+                        continue;
+                    }
                     Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";
                     Prompt.Text=speech;
                     var words=VoicePlanner.Clean(speech);
@@ -255,6 +291,7 @@ public sealed partial class MainWindow
                 }
             }finally{
                 callWorker=null;
+                ResetVision();
                 StopWorker();
                 session.Complete();
                 dialog?.Hide();

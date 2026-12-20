@@ -7,7 +7,16 @@ namespace Aldebaran.Desktop.Core;
 
 public static class ChatGptClient
 {
-    static ProcessStartInfo Info(string folder)
+    public static string Home(int profile)
+    {
+        if(profile<0)throw new ArgumentOutOfRangeException(nameof(profile));
+        if(profile==0)return Environment.GetEnvironmentVariable("CODEX_HOME") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Aldebaran","Profiles",profile.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    static ProcessStartInfo Info(string folder,int profile)
     {
         var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             @"Programs\OpenAI\Codex\bin\codex.exe");
@@ -17,6 +26,11 @@ public static class ChatGptClient
             StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
         foreach(var env in new[]{"OPENAI_API_KEY","CODEX_API_KEY","FREELLMAPI_API_KEY","NVIDIA_API_KEY","ANTHROPIC_API_KEY","OPENAI_BASE_URL"})
             info.Environment.Remove(env);
+        if(profile!=0){
+            info.Environment["CODEX_HOME"]=Directory.CreateDirectory(Home(profile)).FullName;
+            info.Environment.Remove("CODEX_ACCESS_TOKEN");
+            info.Environment.Remove("CODEX_AUTH_JSON");
+        }
         return info;
     }
 
@@ -33,28 +47,28 @@ public static class ChatGptClient
         return (p.ExitCode,await output,await error);
     }
 
-    public static async Task<bool> SignedIn(CancellationToken token)
+    public static async Task<bool> SignedIn(CancellationToken token,int profile=0)
     {
-        var info=Info(Path.GetTempPath());
+        var info=Info(Path.GetTempPath(),profile);
         info.ArgumentList.Add("login");
         info.ArgumentList.Add("status");
         var r=await Run(info,null,token);
         return r.exit==0 && (r.output+r.error).Contains("using ChatGPT",StringComparison.OrdinalIgnoreCase);
     }
 
-    public static async Task Login(CancellationToken token)
+    public static async Task Login(CancellationToken token,int profile=0)
     {
-        if(await SignedIn(token)) return;
-        var info=Info(Path.GetTempPath());
+        if(await SignedIn(token,profile)) return;
+        var info=Info(Path.GetTempPath(),profile);
         info.ArgumentList.Add("login");
         var r=await Run(info,null,token);
-        if(r.exit!=0 || !await SignedIn(token)) throw new InvalidOperationException("Login com o ChatGPT não concluído.");
+        if(r.exit!=0 || !await SignedIn(token,profile)) throw new InvalidOperationException("Login com o ChatGPT não concluído.");
     }
 
-    public static string[] Models()
+    public static string[] Models(int profile=0)
     {
         try{
-            var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex","models_cache.json");
+            var path=Path.Combine(Home(profile),"models_cache.json");
             using var doc=JsonDocument.Parse(File.ReadAllText(path));
             return ["padrão",..doc.RootElement.GetProperty("models").EnumerateArray()
                 .Where(m=>m.GetProperty("visibility").GetString()=="list")
@@ -66,11 +80,11 @@ public static class ChatGptClient
     {
         SecuritySupervisor.Check(cfg);
         if(frame!=null && !cfg.Screen) throw new InvalidOperationException("Captura bloqueada.");
-        if(!await SignedIn(token)) throw new InvalidOperationException("Use Conectar ChatGPT em Motor e conta.");
+        if(!await SignedIn(token,cfg.Profile)) throw new InvalidOperationException("Use Conectar ChatGPT em Motor e conta.");
         var temp=Directory.CreateTempSubdirectory("Aldebaran-");
         var image=Path.Combine(temp.FullName,"window.jpg");
         try{
-            var info=Info(temp.FullName);
+            var info=Info(temp.FullName,cfg.Profile);
             foreach(var arg in new[]{"exec","--ignore-user-config","--ephemeral","--skip-git-repo-check","--sandbox","read-only",
                 "--color","never","-c","web_search=\"disabled\"","-c","model_reasoning_effort=\"low\""})
                 info.ArgumentList.Add(arg);

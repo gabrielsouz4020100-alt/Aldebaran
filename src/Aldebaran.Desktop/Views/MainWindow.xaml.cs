@@ -20,8 +20,9 @@ public sealed partial class MainWindow : Window
         focusTimer.Tick+=(_,_)=>RefreshFocus();
         Root.Loaded+=(_,_)=>{RefreshFocus();focusTimer.Start();LoadMicrophones();};
         AppWindow.Resize(new(745,830));
-        GptChoices.ItemsSource=ChatGptClient.Models();
-        GptChoices.SelectedIndex=0;
+        Profiles.Items.Add("Conta principal");
+        for(int i=1;Directory.Exists(ChatGptClient.Home(i));i++)Profiles.Items.Add($"Conta {i+1}");
+        Profiles.SelectedIndex=0;
         Motor.ItemsSource=Provider.All;
         Motor.SelectedIndex=0;
         timer.Tick+=(_,_)=>{
@@ -44,7 +45,9 @@ public sealed partial class MainWindow : Window
         await Busy(async token=>{
             AccountStatus.Text="Verificando login…";
             Status.Text="Se solicitado, entre no ChatGPT pelo navegador.";
-            await ChatGptClient.Login(token);
+            ++profileQuery;
+            await ChatGptClient.Login(token,SelectedProfile);
+            RefreshModels();
             AccountStatus.Text="Conta conectada";
         });
     }
@@ -52,6 +55,7 @@ public sealed partial class MainWindow : Window
     {
         if(Motor.SelectedItem is not Provider p) return;
         Model.Text=p.ChatGPT?(string?)GptChoices.SelectedItem??"padrão":p.Example;
+        ResetCatalog();
         Key.Password="";
         Key.PlaceholderText=p.GetKey("").Length>0?"Chave do Windows detectada · deixe em branco para usar":"Cole a chave deste serviço";
         Strategies.Visibility=p.Router?Visibility.Visible:Visibility.Collapsed;
@@ -67,8 +71,7 @@ public sealed partial class MainWindow : Window
         Status.Text=p.Name+" · "+Model.Text+" · Mouse livre";
         Result.Text="Diga “Abra Downloads”, “Mude para o Brave” ou peça uma conta. Para encerrar, diga “parar de ouvir”.";
         if(p.ChatGPT){
-            try{AccountStatus.Text=await ChatGptClient.SignedIn(default)?"Conta conectada":"Entre com o ChatGPT";}
-            catch{AccountStatus.Text="Codex indisponível";}
+            await CheckProfile();
         }
     }
     void Refresh(object sender,RoutedEventArgs e)=>WindowsList.ItemsSource=WindowDesktop.List().ToList();
@@ -126,7 +129,7 @@ public sealed partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(Prompt.Text)){Status.Text="Escreva um pedido.";return;}
         var provider=(Provider)Motor.SelectedItem;
         var c=new Config(provider,Model.Text.Trim(),provider.GetKey(Key.Password),!Screen.IsOn || External.IsChecked==true,
-            Screen.IsOn,Mouse.IsChecked==true,Keyboard.IsChecked==true);
+            Screen.IsOn,Mouse.IsChecked==true,Keyboard.IsChecked==true,SelectedProfile);
         Result.Text="";
         Via.Visibility=Visibility.Collapsed;
         await Busy(async token=>{

@@ -21,6 +21,7 @@
 <TextBlock x:Name="FocusName" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#86E4C7"/>
 </Grid>
 <TextBlock FontSize="12" Foreground="#CED8E4" TextWrapping="Wrap" Text="Pedidos visuais enviam imagem, texto e controles da janela ao motor escolhido."/>
+<TextBlock x:Name="LocalState" Visibility="Collapsed" FontSize="12" Foreground="#86E4C7" TextWrapping="Wrap"/>
 <ProgressBar x:Name="Meter" Minimum="0" Maximum="100" Height="6" Foreground="#86E4C7" Visibility="Collapsed"/>
 <TextBlock x:Name="Heard" Visibility="Collapsed" TextWrapping="Wrap" MaxLines="3" FontSize="16"/>
 <TextBlock x:Name="CallState" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#86E4C7" FontWeight="SemiBold"/>
@@ -38,9 +39,14 @@
 <TextBox Grid.Column="1" Header="Modelo" x:Name="Model" PlaceholderText="ID do modelo carregado"/>
 <ComboBox x:Name="GptChoices" Header="Modelo da conta" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="ChooseGpt"/>
 </Grid>
-<StackPanel x:Name="Account" Orientation="Horizontal" Spacing="12">
+<StackPanel x:Name="Account" Spacing="8">
+<StackPanel Orientation="Horizontal" Spacing="8">
+<ComboBox x:Name="Profiles" MinWidth="178" AutomationProperties.Name="Conta ChatGPT" SelectionChanged="ProfileChanged"/>
+<Button Content="+ Outra conta" Click="AddProfile"/>
+</StackPanel>
+<StackPanel Orientation="Horizontal" Spacing="8">
 <Button Content="Conectar ChatGPT" Click="ConnectAccount"/>
-<TextBlock x:Name="AccountStatus" VerticalAlignment="Center" Foreground="#86E4C7" Text="Via Codex"/>
+<TextBlock x:Name="AccountStatus" VerticalAlignment="Center" Foreground="#86E4C7" Text="Via Codex"/></StackPanel>
 </StackPanel>
 <Expander x:Name="CloudDetails" Header="Chave e roteamento" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><StackPanel Spacing="8">
 <StackPanel x:Name="Cloud" Visibility="Collapsed" Spacing="6">
@@ -52,7 +58,10 @@
 </StackPanel>
 <TextBlock Text="O roteador pode escolher provedores externos diferentes a cada passo." TextWrapping="Wrap" Foreground="#ADC0D4"/>
 </StackPanel>
-<PasswordBox x:Name="Key" Header="Chave da API · somente nesta sessão"/>
+<PasswordBox x:Name="Key" Header="Chave da API · somente nesta sessão" PasswordChanged="ClearModels"/>
+<Button Content="Buscar modelos da API" Click="LoadModels"/>
+<TextBlock x:Name="CatalogStatus" TextWrapping="Wrap"/>
+<AutoSuggestBox x:Name="Catalog" PlaceholderText="Filtrar por nome do modelo" Visibility="Collapsed" TextChanged="SearchModels" SuggestionChosen="PickModel" QuerySubmitted="SubmitModel"/>
 </StackPanel></StackPanel></Expander>
 <CheckBox x:Name="External" Content="Permitir envio da janela selecionada e do pedido"/>
 <Border Background="#1A2330" CornerRadius="12" Padding="14,8">

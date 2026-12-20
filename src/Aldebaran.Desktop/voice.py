@@ -25,7 +25,8 @@ from faster_whisper.vad import get_vad_model
 
 RATE = 16000
 SESSION = "--session" in sys.argv
-HINT = "Comandos do computador em português do Brasil. Aplicativos: Brave, Calculadora, Bloco de Notas. Role para baixo. Pare de ouvir."
+HINT = "Comandos do computador em português do Brasil. Aplicativos: ChatGPT, Brave, Calculadora, Bloco de Notas, Google Chrome, Aldebaran. Role para baixo. Pare de ouvir."
+vocabulary=""
 CHUNK = 1536  # 96 ms
 taps = np.arange(-27,28)
 kernel = np.sinc(taps*.30) * np.hamming(len(taps))
@@ -66,7 +67,7 @@ def recognize(engine, audio, fast):
     engine.limit = min(3000,max(520,(len(audio)//160+106)//2*2))
     segments = list(engine.transcribe(audio,language="pt",beam_size=3 if fast else 2,
         temperature=0, best_of=1, condition_on_previous_text=False, vad_filter=False,
-        initial_prompt=HINT if fast else None, without_timestamps=True,max_new_tokens=96)[0])
+        initial_prompt=HINT if fast else None,hotwords=vocabulary or None, without_timestamps=True,max_new_tokens=96)[0])
     text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < .68)
     text = re.sub(r"^(.{5,}?[.?!])(?:\s+\1)+$", r"\1", text.strip(),flags=re.I)
     repeat=re.match(r"^(.{4,}?[.!?])\s+(.+)$",text)
@@ -78,11 +79,15 @@ def recognize(engine, audio, fast):
         return "", -10
     return text, min((s.avg_logprob for s in segments), default=-10.)
 
+def explicit_followup(text):
+    # "Agora, vezes 2" refers to the previous turn, not a missing operand.
+    return bool(re.fullmatch(r"(?:e\s+)?agora[,\s]+(?:vezes|mais|menos|dividido por)\s+\d{1,12}[.?!]?",text.strip(),re.I))
+
 def decode(audio):
     audio=normalize(denoise(audio))
     text,score=recognize(model,audio,True)
     # A missing operand can look confident in noisy speech.
-    incomplete = (len(re.findall(r"\d+",text))==1 and
+    incomplete = (not explicit_followup(text) and len(re.findall(r"\d+",text))==1 and
                   re.search(r"\b(multipli\w*|vezes|mais|menos|divid\w*|somar|calcul\w*)\b",text,re.I))
     if (incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
         second,confidence=recognize(careful.result(),audio,False)
@@ -230,9 +235,12 @@ def call(events,emit,recognizer=decode):
         flush(True)
 
 def watch_parent(paused,wake):
+    global vocabulary
     # The pipe closes if the window crashes. No orphaned microphone process.
     for line in sys.stdin:
-        if line.strip()=="mute":
+        if line.startswith("apps "):
+            vocabulary=line[5:].strip()[:160]
+        elif line.strip()=="mute":
             wake.clear()
             paused.set()
         elif line.strip()=="resume":

@@ -37,13 +37,15 @@ public sealed partial class MainWindow
             found=new(h,pid,title.ToString());
             break;
         }
+        if(current!=found)ResetVision();
         current=found;
+        if(found!=null && callWorker!=null && !muted)Observe(found);
         var label=found==null?"Aguardando janela":"Em foco · "+found.Title;
         if(FocusName.Text!=label)FocusName.Text=label;
     }
     void FollowChanged(object sender,RoutedEventArgs e)
     {
-        if(!Follow.IsOn)visionRequest?.Cancel();
+        if(!Follow.IsOn){visionRequest?.Cancel();ResetVision();}
         if(FocusName!=null && Root.IsLoaded)RefreshFocus();
     }
 

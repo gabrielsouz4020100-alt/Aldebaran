@@ -56,6 +56,10 @@ def test_overlap():
 
 if __name__=="__main__":
     test_overlap()
+    assert voice.explicit_followup("Agora, vezes 2.")
+    assert not voice.explicit_followup("Multiplique 52")
+    assert not voice.explicit_followup("Agora 52 vezes")
+    assert not voice.explicit_followup("Agora vezes 2,5")
     voice.model=voice.load("base")
     voice.careful=voice.ThreadPoolExecutor(1).submit(voice.load,"small")
     phrases=["Abra o bloco de notas.", "Calcule cinquenta e dois mais noventa.", "Role para baixo.", "Pare de ouvir."]

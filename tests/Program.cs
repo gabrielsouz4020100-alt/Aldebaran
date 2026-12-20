@@ -51,6 +51,26 @@ var f=new Frame("YWJj",100,100,0,0,100,100);
 var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
 var memory=new Conversation();
+foreach(var phrase in new[]{"Agora, abra o ChatGPT","Abre o chat PT.","Abra o Chat G P T"})
+    Check(memory.Resolve(phrase)=="abra chatgpt","ChatGPT local");
+Check(memory.Resolve("Então, vamos fazer o seguinte, abre o Brave.")=="abra brave","introdução informal");
+Check(memory.Resolve("Não abra o Chat PT")=="Não abra o Chat PT","negação preservada");
+Check(memory.Resolve("Digite agora abra o chat PT")=="Digite agora abra o chat PT","ditado preservado");
+Check(memory.Resolve("Abra um navegador, Brave.")=="abra brave","navegador pelo nome");
+Check(memory.Resolve("Abre pra mim o Chrome")=="abra google chrome","aplicativo informal");
+Check(memory.Resolve("Quanto que dá cinco vezes oito?")=="5*8","conta informal");
+Check(memory.Resolve("Desce mais um pouco")=="role para baixo","rolagem natural");
+Check(Conversation.Split("Abra a calculadora e multiplique trinta e cinco por doze").Single()=="35*12","evita abrir duas calculadoras");
+Check(ChatGptClient.Home(1)!=ChatGptClient.Home(2) && ChatGptClient.Home(0)!=ChatGptClient.Home(1),"perfis separados");
+foreach(var api in Provider.All.Where(x=>x.Remote && !x.ChatGPT)){
+    using var catalogHttp=new HttpClient(new CatalogHandler(api));
+    var models=await ModelCatalog.List(catalogHttp,api,"teste",default);
+    Check(models.SequenceEqual(new[]{"a","z"}),"catálogo "+api.Name);
+    foreach(string invalid in new[]{"","negada"}){
+        try{await ModelCatalog.List(catalogHttp,api,invalid,default);throw new Exception("chave aceita");}
+        catch(InvalidOperationException){Check(true,"recusa no catálogo "+api.Name);}
+    }
+}
 Check(memory.Resolve("Teria como você abrir o Brave pra mim, por favor?")=="abra brave","pedido com cortesia");
 Check(memory.Resolve("Preciso fazer uma anotação")=="abra bloco de notas","intenção de anotar");
 Check(Conversation.Split("Abre o Brave e minimiza ele").Length==2,"sequência informal");
@@ -136,6 +156,16 @@ foreach(var p in Provider.All.Where(p=>!p.ChatGPT)){
     fake.Count=0;
     var cancel=new TaskEngine(ai,desk,(_,_)=>{stop.Cancel();return Task.FromResult(true);},_=>{});
     try{await cancel.Run(cfg,"teste",stop.Token);throw new Exception();}catch(OperationCanceledException){Check(desk.Actions==1,"parada");}
+}
+class CatalogHandler(Provider provider):HttpMessageHandler{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken t){
+        if(r.Method!=HttpMethod.Get || r.RequestUri!.Host!=new Uri(provider.Url).Host ||
+            r.RequestUri.AbsolutePath!="/v1/models")throw new Exception("endpoint");
+        var key=provider.Claude?r.Headers.GetValues("x-api-key").Single():r.Headers.Authorization!.Parameter;
+        if(key=="negada")return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+        if(key!="teste")throw new Exception("autorização");
+        return Task.FromResult(new HttpResponseMessage(){Content=JsonContent.Create(new {data=new[]{new{id="z"},new{id="a"},new{id="a"}}})});
+    }
 }
 class Desk(Frame frame):IDesktop{
     public int Actions,Captures;

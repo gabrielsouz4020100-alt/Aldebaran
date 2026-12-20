@@ -39,3 +39,17 @@ O segundo teste requer voz SAPI em português do Brasil. Mede do último som aci
 Com o build Release fechado, execute `./tests/verify-call.ps1` em uma sessão gráfica de teste. Ele substitui temporariamente o script de voz na saída de compilação, usa fala sintética e abre a Calculadora do Windows. Não inicie outra instância desse build durante o teste.
 
 Consulte [Continuidade](CONTINUIDADE.md) e [Proveniência](src/Aldebaran.Desktop/PROVENIENCIA.md). Licença GPLv3.
+
+## Contas e modelos
+
+Encerre a chamada para editar as configurações. No motor ChatGPT, use **+ Outra conta** e conclua o login no navegador com a conta desejada. O seletor permite alternar entre a conta principal do Codex e os perfis numerados. A abertura do app seleciona a principal. Os perfis adicionais usam CODEX_HOME próprios em %LOCALAPPDATA%\Aldebaran\Profiles. O Codex gerencia as credenciais. Não compartilhe essas pastas. A lista de modelos depende do cache de cada perfil e pode mostrar apenas “padrão”.
+
+Para pesquisar modelos por chave, selecione OpenAI, NVIDIA NIM, Anthropic ou um roteador FreeLLMAPI. Abra **Chave e roteamento**, informe a chave e clique em **Buscar modelos da API**. Filtre pelo nome e selecione o resultado. A lista depende do endpoint /v1/models do provedor. Acesso ao catálogo não garante suporte a chat ou visão. A chave digitada permanece na memória até mudar de provedor ou fechar a janela.
+
+## Contexto do Windows
+
+O app indexa aplicativos compatíveis ao iniciar. Durante a chamada, nomes de aplicativos disponíveis e em foco ajudam o Whisper local. O reconhecimento ainda pode errar nomes e números. A abertura automática usa nomes normalizados com correspondência única. O índice é atualizado ao reabrir.
+
+Com visão ativa durante a chamada, o OCR local lê a janela acompanhada aproximadamente a cada dois segundos. O indicador mostra horário e quantidade de caracteres. O app mantém apenas a leitura recente em memória e descarta o contexto ao trocar de janela, silenciar, pausar a visão ou encerrar. Conteúdo sensível pode aparecer na leitura. Desative a visão antes de abrir material privado. Pedidos visuais mais complexos ainda enviam uma nova captura ao provedor escolhido.
+
+Experimente “qual janela está aberta?”, “leia a tela”, “quais janelas estão abertas?” e “listar aplicativos”. Essas consultas são locais. Para uma lista longa, consulte a área Resposta.

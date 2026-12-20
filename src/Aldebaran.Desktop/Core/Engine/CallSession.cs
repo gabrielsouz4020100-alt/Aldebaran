@@ -8,6 +8,7 @@ public sealed class CallSession
 {
     readonly Channel<(string Speech,long At)> queue=Channel.CreateBounded<(string,long)>(3);
     CancellationTokenSource? current;
+    public long QueueMs {get;private set;}
     public bool Executing=>current!=null;
     public int Waiting=>queue.Reader.Count;
     public bool Offer(string text)=>queue.Writer.TryWrite((text,Environment.TickCount64));
@@ -22,7 +23,8 @@ public sealed class CallSession
     {
         await foreach(var item in queue.Reader.ReadAllAsync(session)){
             session.ThrowIfCancellationRequested();
-            if(Environment.TickCount64-item.At>15000){report("Pedido antigo descartado. Repita se ainda precisar.");continue;}
+            QueueMs=Environment.TickCount64-item.At;
+            if(QueueMs>15000){report("Pedido antigo descartado. Repita se ainda precisar.");continue;}
             using var turn=CancellationTokenSource.CreateLinkedTokenSource(session);
             current=turn;
             try{await run(item.Speech,turn.Token);}
@@ -68,6 +70,11 @@ public sealed class Conversation
         var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|leia|resuma|clique|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
             .Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();
         if(steps.Length is 0 or >4)throw new InvalidDataException("Peça até quatro ações de cada vez.");
+        // CalculatorAction opens its own protected window.
+        if(steps.Length==2 && Regex.IsMatch(VoicePlanner.Clean(steps[0]),@"^(?:abra|abre|abrir) (?:a )?calculadora$")){
+            var calculation=new Conversation().Resolve(steps[1]);
+            if(VoicePlanner.Arithmetic(calculation)!=null)return [calculation];
+        }
         return steps;
     }
 
@@ -79,6 +86,12 @@ public sealed class Conversation
         if(Regex.IsMatch(words,@"\b(digite|escreva|preencha)\b"))return speech;
         var q=Regex.Replace(words,@"^(?:aldebaran |agora |e agora |por favor |voce |sera que |consegue |conseguiria |teria como |faz o favor de |pode |poderia |da pra |tem como |eu |gostaria que |queria que |quero que |preciso que |me )+","");
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
+        // Only strip conversational fillers before a complete opening request.
+        q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(Regex.IsMatch(q,@"^(?:abra|abre|abro|abrir|inicie) (?:o |a )?(?:chat ?g ?p ?t|chat pt|chat gepete|chat gpt desktop)$"))
+            return "abra chatgpt";
+        if(Regex.IsMatch(q,@"^(?:abra|abre|abro|abrir) (?:um |o )?(?:browser|navegador) (?:brave|chrome|firefox|edge)$"))
+            q="abra "+q.Split(' ')[^1];
         if(q is "quero anotar uma coisa" or "preciso anotar algo" or "quero fazer uma anotacao" or "preciso fazer uma anotacao")
             return "abra bloco de notas";
         if(awaitingBrowser){
@@ -90,7 +103,7 @@ public sealed class Conversation
         if(Regex.IsMatch(q,@"^(quero|queria|preciso|gostaria de) (fazer|resolver) (uma conta|um calculo)$"))
             return "abra calculadora";
         if(!Regex.IsMatch(speech,@"[-+*/.,]\d")){
-            var math=Regex.Match(q,@"^(?:(?:calcule|quanto da|quanto e|calcular|multiplique|quanto seria|faca a conta|divida) )?(.+?) (mais|menos|vezes|dividido por|por) (.+)$");
+            var math=Regex.Match(q,@"^(?:(?:calcule|calcula|quanto que da|quanto que e|quanto da|quanto e|calcular|multiplique|quanto seria|faca a conta|divida) )?(.+?) (mais|menos|vezes|dividido por|por) (.+)$");
             if(math.Success && Digits(math.Groups[1].Value) is string a && Digits(math.Groups[3].Value) is string b){
                 var op=math.Groups[2].Value;
                 if(op!="por" || q.StartsWith("multiplique ") || q.StartsWith("divida "))
@@ -101,7 +114,10 @@ public sealed class Conversation
             Regex.IsMatch(lastRequest,@"^(role |volte$|avance$)"))return lastRequest;
         var app=Regex.Match(q,@"^(?:abrisse|abra|abre|abrir|abrindo|abri|iniciar|inicia|inicie|quero usar|quero abrir|preciso abrir|preciso usar|gostaria de abrir|quero ver|preciso ver|estou precisando do|preciso do|preciso da|preciso de|me leve para|leve para|ir para) (?:a |o |um |uma )?(.+)$");
         if(app.Success && !Regex.IsMatch(q,@"\b(mais|vezes|menos|divid\w*|multipli\w*|calcule|some|conta|tela|janela|visor|aqui|isso|botao)\b|\d")){
-            var target=Regex.Replace(app.Groups[1].Value,@"^(meus |minhas |meu |minha )","");
+            var target=Regex.Replace(app.Groups[1].Value,@"^(?:(?:pra|para) mim (?:a |o )?)?(?:meus |minhas |meu |minha )?","");
+            if(target.Length==0)return speech;
+            if(target is "chrome" or "google chrome")target="google chrome";
+            if(target=="edge")target="microsoft edge";
             if(target is "ele" or "ela" or "isso") return lastApp==null?speech:"abra "+lastApp;
             if(target is "navegador" or "browser"){
                 awaitingBrowser=true;
@@ -113,6 +129,8 @@ public sealed class Conversation
         if(window.Success){
             var verb=window.Groups[1].Value;
             string target=window.Groups[2].Value;
+            if(target is "chrome" or "google chrome")target="google chrome";
+            if(target=="edge")target="microsoft edge";
             if(target is "ele" or "ela" or "o mesmo" or "a mesma" or "isso")target=lastApp??"janela ativa";
             if(target is "voce" or "seu painel" or "o seu painel")target="aldebaran";
             return (verb.StartsWith("max")?"maximize ":verb.StartsWith("rest")?"restaure ":"minimize ")+target;
@@ -121,6 +139,8 @@ public sealed class Conversation
             return "role para baixo";
         if(Regex.IsMatch(q,@"^(?:suba|sobe|role|rola|rolar|subir|va)(?: a pagina)?(?: um pouco| mais)?(?: para cima| pra cima)$") || q is "sobe um pouco" or "suba um pouco" or "suba")
             return "role para cima";
+        if(q is "vai pra baixo" or "desce mais um pouco" or "mais pra baixo")return "role para baixo";
+        if(q is "vai pra cima" or "sobe mais um pouco" or "mais pra cima")return "role para cima";
         if(q is "voltar" or "volte" or "volta" or "volte uma pagina")return "volte";
         if(q is "avancar" or "avance" or "avanca")return "avance";
         if(LastResult!=null){

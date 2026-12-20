@@ -33,3 +33,10 @@ A amostra é pequena e a carga do computador varia. A transcrição inicial escr
 ## Ensaio gráfico final
 
 O teste verify-call.ps1 passou com pausa, retomada, 52 + 90 = 142, agora vezes dois = 284 e encerramento por voz. As ações passaram de 2,4 e 2,3 segundos para 1,8 e 1,5 segundos após reduzir a animação. O painel mediu 767 e 1533 ms de reconhecimento no ensaio final. A entrada foi sintética e a Calculadora real.
+
+## Atualização de contexto local
+
+- Views/LocalContext.cs atualiza OCR e vocabulário local. Views/HandsFree.cs indexa o AppsFolder, separa consultas locais de inspeção pelo modelo e indica tempo de fila e ação.
+- Views/Accounts.cs permite alternar perfis. Core/Engine/ModelCatalog.cs consulta apenas provedores cadastrados. O cliente HTTP da janela não segue redirecionamentos.
+- Testar uma segunda conta com login interativo e validar a chave no provedor escolhido. Os testes automatizados usam respostas simuladas, inclusive para chaves inválidas.
+- A captura contínua acompanha uma janela por vez. A imagem é descartada após o OCR. Verificar consumo em máquinas mais lentas e estabilidade em janelas sem suporte a PrintWindow.
