@@ -275,7 +275,7 @@ public sealed partial class MainWindow
                         InterruptTurn(sender,e);
                         continue;
                     }
-                    if(VoicePlanner.Stop(speech)||words is "encerrar chamada" or "desligar microfone" or "encerre a chamada")break;
+                    if(VoicePlanner.Stop(Conversation.ControlWords(words))||Conversation.ControlWords(words) is "encerrar chamada" or "desligar microfone" or "encerre a chamada")break;
                     var correction=Conversation.Correct(speech);
                     if(correction!=speech){
                         InterruptTurn(sender,e);

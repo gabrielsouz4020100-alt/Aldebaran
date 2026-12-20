@@ -53,3 +53,30 @@ O app indexa aplicativos compatíveis ao iniciar. Durante a chamada, nomes de ap
 Com visão ativa durante a chamada, o OCR local lê a janela acompanhada aproximadamente a cada dois segundos. O indicador mostra horário e quantidade de caracteres. O app mantém apenas a leitura recente em memória e descarta o contexto ao trocar de janela, silenciar, pausar a visão ou encerrar. Conteúdo sensível pode aparecer na leitura. Desative a visão antes de abrir material privado. Pedidos visuais mais complexos ainda enviam uma nova captura ao provedor escolhido.
 
 Experimente “qual janela está aberta?”, “leia a tela”, “quais janelas estão abertas?” e “listar aplicativos”. Essas consultas são locais. Para uma lista longa, consulte a área Resposta.
+
+## Atalhos de voz e métricas
+
+O nome precisa vir junto de uma ação. Exemplos aceitos incluem “abrir calculador”, “abre o calculator”, “abrir calc”, “abra o VS Code”, “abra o explorador” e “inicie o bloco notas”. O arquivo Core/Engine/AppCommands.cs define as variantes. A aproximação por distância de edição só cobre nomes longos da lista e exige um vencedor claro. O Windows precisa localizar um único aplicativo compatível. A correspondência exata anterior continua disponível para os demais aplicativos.
+
+### Reproduzir o ensaio
+
+Com o ambiente Python configurado e voz SAPI pt-BR, execute na raiz do projeto.
+
+```powershell
+& $env:ALDEBARAN_PYTHON tests/intent_benchmark.py "$env:TEMP/aldebaran-metricas.tsv"
+dotnet run --project tests -- --metrics "$env:TEMP/aldebaran-metricas.tsv"
+```
+
+O ensaio usa 14 frases sintéticas em duas condições, totalizando 20 comandos de abertura e 8 controles negativos. A taxa de erro de palavras (WER) soma substituições, inserções e omissões e divide pela quantidade de palavras da referência. A medição de latência de decodificação exclui inicialização, detecção de pausa e automação. A avaliação C# compara o destino local com uma lista fixa sem abrir programas nem consultar o modelo remoto.
+
+| Configuração inicial | WER | Mediana de decodificação | P95 | Comandos corretos antes e depois de ajustar a interpretação |
+| --- | ---: | ---: | ---: | ---: |
+| Base com segunda leitura | 53,9% | 503 ms | 1760 ms | 10 → 13 de 20 |
+| Base | 25,5% | 511 ms | 704 ms | 10 → 12 de 20 |
+| Small | 52,0% | 1154 ms | 1370 ms | 11 → 15 de 20 |
+
+A comparação acima reaproveita as mesmas transcrições. Uma repetição longa no teste de Visual Studio Code elevou a WER. Nenhum destino incorreto foi escolhido e nenhum controle negativo virou abertura local. Os resultados não avaliam decisões do modelo remoto.
+
+Na rodada com limite para repetições e segunda leitura seletiva, a configuração híbrida acertou 14 de 20, com WER de 21,6%, mediana de 308 ms e P95 de 1049 ms. A carga do computador variou entre rodadas. O ensaio de quatro frases com detecção de pausa registrou mediana de 549 ms após o último som. As duas amostras de áudio com “calculator” ainda falharam, embora a transcrição escrita acione o aplicativo correto. Este conjunto serviu para ajustar as regras. A generalização para fala humana precisa de validação independente.
+
+Referências técnicas usadas para comparação incluem [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [JiWER](https://github.com/jitsi/jiwer) e [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz). Os cálculos de distância e WER são locais e não exigem instalar bibliotecas adicionais.

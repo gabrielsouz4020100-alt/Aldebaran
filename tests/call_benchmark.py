@@ -56,6 +56,11 @@ def test_overlap():
 
 if __name__=="__main__":
     test_overlap()
+    assert voice.decode(np.zeros(16000,dtype="float32"))==""
+    assert voice.audible(np.full(480,.001,dtype="float32"))
+    assert voice.spoken("[BLANK_AUDIO] (ruído) ♪")==""
+    assert voice.spoken("[música] Não abra a calculadora.")=="Não abra a calculadora."
+    assert voice.spoken("calcule (5+2)*3")=="calcule (5+2)*3"
     assert voice.explicit_followup("Agora, vezes 2.")
     assert not voice.explicit_followup("Multiplique 52")
     assert not voice.explicit_followup("Agora 52 vezes")

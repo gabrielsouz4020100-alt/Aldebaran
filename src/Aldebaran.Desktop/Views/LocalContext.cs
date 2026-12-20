@@ -7,12 +7,17 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
+    // Freefall FrameGate adapted for Windows. Compare the complete encoded frame,
+    // retaining only a digest, never pixels. Refresh periodically even on a match.
+    byte[]? lastImage;
+    long lastOcr;
     int epoch;
     bool observing;
     long nextRead,observedAt;
     string visibleText="";
     void ResetVision(){
         epoch++;
+        lastImage=null;lastOcr=0;
         nextRead=observedAt=0;
         visibleText="";
         if(LocalState!=null)LocalState.Visibility=Visibility.Collapsed;
@@ -49,11 +54,18 @@ public sealed partial class MainWindow
         int version=epoch;
         nextRead=Environment.TickCount64+1600;
         try{
-            var text=await ReadText(await new WindowDesktop(target).Capture(default));
+            var frame=await new WindowDesktop(target).Capture(default);
+            if(version!=epoch || !Follow.IsOn || muted || current!=target || callWorker==null)return;
+            var image=System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(frame.Jpeg));
+            bool reuse=lastImage!=null && visibleText.Length>0 && image.AsSpan().SequenceEqual(lastImage)
+                && Environment.TickCount64-lastOcr<12000;
+            var text=reuse?visibleText:await ReadText(frame);
             if(version!=epoch || !Follow.IsOn || muted || current!=target || callWorker==null)return;
             observedAt=Environment.TickCount64;
+            lastImage=image;
+            if(!reuse)lastOcr=observedAt;
             visibleText=text;
-            LocalState.Text=(text.Length>0?$"OCR local · {text.Length} caracteres":"OCR local · sem texto legível")+
+            LocalState.Text=(reuse?"Sem mudança · ":"")+(text.Length>0?$"OCR local · {text.Length} caracteres":"OCR local · sem texto legível")+
                 $" · {DateTime.Now:HH:mm:ss}"+(installed.IsCompletedSuccessfully?$" · {installed.Result.Count} aplicativos":"");
             LocalState.Visibility=Visibility.Visible;
         }catch{

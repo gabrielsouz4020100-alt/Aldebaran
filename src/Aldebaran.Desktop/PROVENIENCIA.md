@@ -9,3 +9,11 @@ Versão modificada em 20/12/2026 a partir do protótipo local ALDEBARAN e de [Fr
 Mantenha esta nota, a licença e o código-fonte correspondente ao redistribuir a versão. O projeto fonte está em src/Aldebaran.Desktop e os testes em tests no diretório de trabalho.
 
 
+
+## Freefall para macOS e adaptação para Windows
+
+O arquivo freefall-main.zip fornecido para estudo traz licença MIT, reproduzida em Freefall-MIT.txt. É uma fonte adicional, distinta do código GPLv3 descrito acima. O ALDEBARAN continua sob GPLv3.
+
+- src/freefall/audio/utterance.py orientou o filtro de energia em blocos de 30 ms, a limpeza conservadora de marcações de ruído e os comandos de parada com cortesia.
+- app/Sources/FreefallClient/FrameGate.swift orientou o descarte de quadros inalterados. O Windows compara um resumo dos bytes JPEG e renova o OCR após 12 segundos mesmo sem mudança.
+- src/freefall/audio/early.py e voice.py serviram para comparação da transcrição antecipada. O ALDEBARAN aguarda a frase final antes de executar.

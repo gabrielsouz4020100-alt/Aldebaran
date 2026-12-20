@@ -1,6 +1,28 @@
 using Aldebaran.Desktop.Core;
 using System.Text.Json;
 using System.Net.Http.Json;
+if(args is ["--metrics",var file]){
+    var catalog=new HashSet<string>{"calculadora","chatgpt","brave","bloco de notas","visual studio code","obsidian","microsoft edge","explorador de arquivos","claude","gemini","slack","maestri","openbot","opencode","ferramenta de captura"};
+    foreach(var group in File.ReadLines(file).Select(l=>l.Split('\t')).GroupBy(row=>row[0])){
+        int correct=0,wrong=0,negative=0,falseLaunch=0,total=0;
+        foreach(var row in group){
+            string? action=null;
+            try{
+                var resolved=new Conversation().Resolve(row[5]);
+                var app=VoicePlanner.AppRequest(resolved);
+                if(app!=null && catalog.Contains(app)){
+                    VoicePlanner.Check(new Step("open","Abrir",text:app),resolved);
+                    action=app;
+                }
+            }catch(InvalidDataException){}
+            if(row[2]=="-"){negative++;if(action!=null)falseLaunch++;}
+            else{total++;if(action==row[2])correct++;else if(action!=null)wrong++;}
+        }
+        Console.WriteLine($"{group.Key} correct={correct}/{total} wrong={wrong} false={falseLaunch}/{negative}");
+        if(wrong+falseLaunch>0)Environment.ExitCode=1;
+    }
+    return;
+}
 if(args is ["--account",var modelName]){
     var account=new Config(Provider.All.Single(x=>x.ChatGPT),modelName,"",true,false,false,false);
     Console.WriteLine("Login ChatGPT: "+await ChatGptClient.SignedIn(default));
@@ -51,6 +73,14 @@ var f=new Frame("YWJj",100,100,0,0,100,100);
 var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
 var memory=new Conversation();
+Check(Conversation.Interrupt("aldebaran cancela por favor"),"cancelamento cortês");
+Check(!Conversation.Interrupt("cancela o alarme"),"preservar complemento");
+foreach(var phrase in new[]{"Abrir calculador","Abre o calculator","Abre a calculadoura","Por favor, inicie a calculadora","Abram calculadores","pode abrir a calculadra pra mim?"})
+    Check(memory.Resolve(phrase)=="abra calculadora","variante de calculadora");
+foreach(var bad in new[]{"calculator","abra calc ou brave","nao abra calculadora","digite abrir calculator","abre terminal","abra calculadora e apague","abrir calculadora 2","abre camera","abra calculadora mais 2","abra cal","abrir brava","abre calculadora sem abrir"})
+    Check(AppCommands.Match(bad)==null,"sem aproximação indevida");
+Check(memory.Resolve("Abra o VS Code")=="abra visual studio code","VS Code");
+Check(memory.Resolve("Abrir explorador")=="abra explorador de arquivos","Explorer");
 foreach(var phrase in new[]{"Agora, abra o ChatGPT","Abre o chat PT.","Abra o Chat G P T"})
     Check(memory.Resolve(phrase)=="abra chatgpt","ChatGPT local");
 Check(memory.Resolve("Então, vamos fazer o seguinte, abre o Brave.")=="abra brave","introdução informal");

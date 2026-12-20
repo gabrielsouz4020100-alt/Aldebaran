@@ -59,7 +59,8 @@ public sealed class Conversation
         var one=parts.Length==1?0:Array.IndexOf(Units,parts[1]);
         return one is >=0 and <=9?(ten*10+one).ToString():null;
     }
-    public static bool Interrupt(string words)=>words is "pare" or "parar" or "cancela" or "cancelar" or
+    public static string ControlWords(string words)=>Regex.Replace(words,@"^(?:(?:aldebaran|por favor|ok) )+|(?: (?:por favor|aldebaran))+$","");
+    public static bool Interrupt(string words)=>ControlWords(words) is "pare" or "parar" or "cancela" or "cancelar" or
         "cancele" or "cancele isso" or "para tudo" or "pare tudo" or "cancelar acao" or "nao era isso" or "para ai" or "pode cancelar" or "cancela isso" or "cancela tudo";
     public static string Correct(string text)=>Regex.Replace(text.Trim(),
         @"^(?:(?:não|nao)[, ]+)?(?:na verdade|corrigindo|quis dizer|eu quis dizer|em vez disso|melhor dizendo|troca por)\b[\s,.:]*",
@@ -88,6 +89,7 @@ public sealed class Conversation
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
         // Only strip conversational fillers before a complete opening request.
         q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(AppCommands.Match(q) is string shortcut)return "abra "+shortcut;
         if(Regex.IsMatch(q,@"^(?:abra|abre|abro|abrir|inicie) (?:o |a )?(?:chat ?g ?p ?t|chat pt|chat gepete|chat gpt desktop)$"))
             return "abra chatgpt";
         if(Regex.IsMatch(q,@"^(?:abra|abre|abro|abrir) (?:um |o )?(?:browser|navegador) (?:brave|chrome|firefox|edge)$"))

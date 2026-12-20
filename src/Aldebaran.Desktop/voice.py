@@ -67,7 +67,7 @@ def recognize(engine, audio, fast):
     engine.limit = min(3000,max(520,(len(audio)//160+106)//2*2))
     segments = list(engine.transcribe(audio,language="pt",beam_size=3 if fast else 2,
         temperature=0, best_of=1, condition_on_previous_text=False, vad_filter=False,
-        initial_prompt=HINT if fast else None,hotwords=vocabulary or None, without_timestamps=True,max_new_tokens=96)[0])
+        initial_prompt=HINT if fast else None,hotwords=vocabulary or None, without_timestamps=True,max_new_tokens=40 if len(audio)<4*RATE else 96)[0])
     text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < .68)
     text = re.sub(r"^(.{5,}?[.?!])(?:\s+\1)+$", r"\1", text.strip(),flags=re.I)
     repeat=re.match(r"^(.{4,}?[.!?])\s+(.+)$",text)
@@ -75,7 +75,10 @@ def recognize(engine, audio, fast):
         first,tail=repeat.groups()
         if len(tail)>=len(first)-1 and ((first.lower()+" ")*15).startswith(tail.lower()):
             text=first
-    if text and ("Comandos do computador em" in text or "Aplicativos: Brave" in text):
+    # A repeated fragment is not a sequence of authorized actions.
+    if re.search(r"\b((?:\w+[\s,.;!?]+){2,8})\1\1",text+" ",re.I):
+        return "", -10
+    if text and ("Comandos do computador em" in text or "Aplicativos:" in text):
         return "", -10
     return text, min((s.avg_logprob for s in segments), default=-10.)
 
@@ -83,20 +86,37 @@ def explicit_followup(text):
     # "Agora, vezes 2" refers to the previous turn, not a missing operand.
     return bool(re.fullmatch(r"(?:e\s+)?agora[,\s]+(?:vezes|mais|menos|dividido por)\s+\d{1,12}[.?!]?",text.strip(),re.I))
 
+# Adapted from Freefall audio/utterance.py (see Freefall-MIT.txt).
+def audible(audio):
+    # Float32 mono. Allow quiet microphones down to -65 dBFS.
+    window=RATE*30//1000
+    if not len(audio):return False
+    power=np.add.reduceat(audio*audio,np.arange(0,len(audio),window))
+    return bool(np.max(power)>window*10**(-6.5))
+
+def spoken(text):
+    # Strip only known annotations. Never remove negations or arithmetic in brackets.
+    text=re.sub(r"[\[(\*]\s*(?:blank_audio|silence|silêncio|noise|ruído|música|music|risos|coughs?)\s*[\])\*]|[♪♫]+"," ",text,flags=re.I)
+    return " ".join(text.split()) if any(c.isalnum() for c in text) else ""
+
 def decode(audio):
+    if not audible(audio):return ""
     audio=normalize(denoise(audio))
     text,score=recognize(model,audio,True)
     # A missing operand can look confident in noisy speech.
     incomplete = (not explicit_followup(text) and len(re.findall(r"\d+",text))==1 and
                   re.search(r"\b(multipli\w*|vezes|mais|menos|divid\w*|somar|calcul\w*)\b",text,re.I))
-    if (incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
+    # Retry a short, malformed launch verb with the independent recognizer.
+    retry_verb = re.match(r"^(?:avery|avena|abriu|abril|inci)\b",text,re.I) and len(text.split())<=7
+    if (retry_verb or incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
         second,confidence=recognize(careful.result(),audio,False)
         complete=incomplete and len(re.findall(r"\d+",second))==2 and confidence>-.62
-        if second and (not text or confidence>score or complete):
+        recovered=retry_verb and confidence>-.50 and re.match(r"^(?:abra|abre|abri|abrir|abram|inicie)\b",second,re.I)
+        if second and (not text or confidence>score or complete or recovered):
             text,score=second,confidence
     if not text or score < -.85 or re.search(r"legendas pela comunidade|amara\.org|inscreva.se no canal",text,re.I):
         return ""
-    return text
+    return spoken(text)
 
 def open_mic():
     selected=int(os.environ.get("ALDEBARAN_MIC","-1"))

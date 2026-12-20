@@ -18,7 +18,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
-    <None Update="LICENSE;voice.py;PROVENIENCIA.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="LICENSE;Freefall-MIT.txt;voice.py;PROVENIENCIA.md" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261201100" PrivateAssets="all" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250310001" />
   </ItemGroup>
