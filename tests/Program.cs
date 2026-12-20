@@ -1,0 +1,149 @@
+using Aldebaran.Desktop.Core;
+using System.Text.Json;
+using System.Net.Http.Json;
+if(args is ["--account",var modelName]){
+    var account=new Config(Provider.All.Single(x=>x.ChatGPT),modelName,"",true,false,false,false);
+    Console.WriteLine("Login ChatGPT: "+await ChatGptClient.SignedIn(default));
+    using var client=new HttpClient();
+    var step=await VoicePlanner.Plan(new Connector(client),account,"Calcule 23 vezes 17",default);
+    Console.WriteLine(step.action+" "+step.text);
+    if(step.action!="calculator" || step.text!="23*17") Environment.ExitCode=1;
+    return;
+}
+if(args is ["--speech",var speech]){
+    var provider=Provider.All.Single(x=>x.Name=="FreeLLMAPI");
+    var cfg=new Config(provider,"auto:fast",provider.GetKey(""),true,false,false,false);
+    using var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(25)};
+    var connector=new Connector(http);
+    var plan=await VoicePlanner.Plan(connector,cfg,speech,default);
+    Console.WriteLine($"{connector.Route}: {plan.action} {plan.text}");
+    return;
+}
+if(args is ["--task",var fixturePath]){
+    var p=Provider.All.Single(x=>x.Name=="FreeLLMAPI");
+    var cfg=new Config(p,"auto",p.GetKey(""),true,true,true,false);
+    using var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false});
+    var ai=new Connector(http);
+    var desk=new Desk(new Frame(Convert.ToBase64String(File.ReadAllBytes(fixturePath)),400,240,0,0,400,240));
+    bool hit=false;
+    var engine=new TaskEngine(ai,desk,(s,_)=>{
+        Console.WriteLine($"{ai.Route}: {s.action} ({s.x},{s.y})");
+        hit=s.action=="click" && s.x>=260 && s.x<=340 && s.y>=40 && s.y<=120;
+        return Task.FromResult(false);
+    },Console.WriteLine);
+    await engine.Run(cfg,"Clique no centro do quadrado vermelho.",default);
+    if(!hit || desk.Actions!=0) Environment.ExitCode=1;
+    return;
+}
+if(args is ["--vision",var router,var model,var fixture]){
+    var provider=Provider.All.Single(x=>x.Router && x.Name==router);
+    var config=new Config(provider,model,provider.GetKey(""),true,true,true,false);
+    using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false});
+    var connector=new Connector(client);
+    var sample=new Frame(Convert.ToBase64String(File.ReadAllBytes(fixture)),400,240,0,0,400,240);
+    var step=await connector.Plan(config,"Imagem 400x240. Localize o centro do único quadrado vermelho em pixels desde o canto superior esquerdo. Retorne apenas JSON: {\"action\":\"click\",\"x\":0,\"y\":0,\"message\":\"centro\"} substituindo zeros pelas coordenadas.",sample,default);
+    SecuritySupervisor.Validate(config,step,sample);
+    Console.WriteLine($"{connector.Route}: {step.action} ({step.x},{step.y})");
+    if(step.action!="click" || !(step.x>=260 && step.x<=340 && step.y>=40 && step.y<=120)) Environment.ExitCode=1;
+    return;
+}
+var f=new Frame("YWJj",100,100,0,0,100,100);
+var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
+void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
+var memory=new Conversation();
+Check(memory.Resolve("Eu queria que você abrisse o bloco de notas pra mim.")=="abra bloco de notas","pedido indireto");
+Check(memory.Resolve("Eu preciso ver meus downloads")=="abra downloads","pasta implícita");
+try{memory.Resolve("Quero abrir o navegador");throw new Exception("navegador incerto");}catch(InvalidDataException){}
+Check(memory.Resolve("O Brave")=="abra brave","resposta ao esclarecimento");
+Check(memory.Resolve("Quanto dá trinta e cinco vezes doze?")=="35*12","numerais por extenso");
+Check(memory.Resolve("Você poderia minimizar o Aldebaran?")=="minimize o aldebaran","pedido natural de janela");
+Check(Conversation.Split("Abra o Brave e depois minimize ele").Length==2,"sequência");
+Check(Conversation.Split("Não abra o Brave e depois minimize ele").Length==1,"não dividir negação");
+Check(memory.Resolve("Não abra o Brave")=="Não abra o Brave","não inferir abertura negada");
+memory.Remember("abra brave","Solicitei a abertura de Brave.");
+Check(memory.Resolve("agora minimize ele")=="minimize brave","referência ao aplicativo");
+memory.Remember("35*12","35*12 = 420");
+Check(memory.Resolve("E agora divide isso por dois")=="420/2","referência ao resultado");
+Check(Conversation.Correct("Não, quis dizer 3 mais 9")=="3 mais 9","correção");
+var call=new CallSession();
+var first=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var done=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var ran=new List<string>();
+var process=call.Consume(async (cmd,cancel)=>{
+    ran.Add(cmd);
+    if(cmd=="lento"){first.SetResult();await Task.Delay(10000,cancel);}
+    else done.SetResult();
+},_=>{},default);
+call.Offer("lento");
+await first.Task.WaitAsync(TimeSpan.FromSeconds(2));
+call.Offer("descartar");
+call.Interrupt();
+call.Offer("substituto");
+await done.Task.WaitAsync(TimeSpan.FromSeconds(2));
+call.Complete();
+await process;
+Check(ran.SequenceEqual(new[]{"lento","substituto"}),"interrupção e descarte da fila");
+Check(VoicePlanner.AppRequest("Abri o Brave.")=="brave","Brave por voz");
+Check(VoicePlanner.AppRequest("Abra o Bloco de Notas, por favor.")=="bloco de notas","nome composto");
+Check(VoicePlanner.AppRequest("Abra a calculadora e faça a conta 55 vezes 21")==null,"conta com abertura");
+Check(VoicePlanner.Stop("Parar de ouvir!"),"parada por voz");
+Check(VoicePlanner.Stop("Pare de ouvir."),"estancar por voz");
+Check(VoicePlanner.Arithmetic("Abra a calculadora e multiplique 35x12.")=="35*12","rota local 35x12");
+Check(VoicePlanner.Arithmetic("Calcule 52 mais 90.")=="52+90","soma direta");
+Check(VoicePlanner.Arithmetic("18 dividido por 3")=="18/3","divisão direta");
+Check(VoicePlanner.Arithmetic("Não calcule 1 mais 2")==null,"negação");
+Check(VoicePlanner.Arithmetic("7,5 mais 2")==null,"decimal ambíguo");
+Check(VoicePlanner.Visual("O que está escrito nesta janela?"),"contexto visual");
+Check(!VoicePlanner.Visual("Quanto é dois mais dois?"),"sem imagem para cálculo");
+VoicePlanner.Check(new Step("calculator","calcular",text:"35*12"),"multiplique 35 por 12");
+foreach(var sample in new []{"35*11","35+12","35*12;cmd"}){
+    try{VoicePlanner.Check(new Step("calculator","calcular",text:sample),"35 vezes 12");throw new Exception(sample);}
+    catch(InvalidDataException){Check(true,"recusa "+sample);}
+}
+void Deny(Config config, Step step,string name){
+    try{SecuritySupervisor.Validate(config,step,f);}catch(Exception e) when(e is InvalidDataException or InvalidOperationException){Check(true,name);return;}
+    throw new Exception(name);
+}
+var click=new Step("click","teste",15,10);
+Deny(c with{Mouse=false},click,"mouse");
+Deny(c with{Screen=false},click,"captura");
+Deny(c with{Keyboard=false},new("type","teste",text:"oi"),"teclado");
+Deny(c,click with{x=100},"limites");
+Deny(c,new("type","teste",text:"oi\n"),"enter");
+Deny(c,new("exec","teste"),"ação desconhecida");
+foreach(var remote in Provider.All.Where(x=>x.Remote)){
+    Deny(c with{Provider=remote,Key="test"},click,"transmissão "+remote.Name);
+    if(!remote.ChatGPT) Deny(c with{Provider=remote,External=true},click,"chave ausente "+remote.Name);
+    else SecuritySupervisor.Check(c with{Provider=remote,External=true});
+}
+foreach(var p in Provider.All.Where(p=>!p.ChatGPT)){
+    var fake=new Fake(p);
+    var ai=new Connector(new HttpClient(fake));
+    var cfg=c with{Provider=p,Key="test",External=true};
+    var desk=new Desk(f);
+    var engine=new TaskEngine(ai,desk,(_,_)=>Task.FromResult(true),_=>{});
+    Check(await engine.Run(cfg,"teste",default)=="fim" && desk.Actions==1 && desk.Captures==2,p.Name);
+    fake.Count=0;
+    var refusal=new TaskEngine(ai,desk,(_,_)=>Task.FromResult(false),_=>{});
+    await refusal.Run(cfg,"teste",default);
+    Check(desk.Actions==1,"recusa");
+    using var stop=new CancellationTokenSource();
+    fake.Count=0;
+    var cancel=new TaskEngine(ai,desk,(_,_)=>{stop.Cancel();return Task.FromResult(true);},_=>{});
+    try{await cancel.Run(cfg,"teste",stop.Token);throw new Exception();}catch(OperationCanceledException){Check(desk.Actions==1,"parada");}
+}
+class Desk(Frame frame):IDesktop{
+    public int Actions,Captures;
+    public Task<Frame> Capture(CancellationToken token){Captures++;return Task.FromResult(frame);}
+    public Task Execute(Step s,Frame f,CancellationToken token){Actions++;return Task.CompletedTask;}
+}
+class Fake(Provider p):HttpMessageHandler{
+    public int Count;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken t){
+        var body=await r.Content!.ReadAsStringAsync(t);
+        if(!body.Contains("YWJj") || r.RequestUri!.AbsoluteUri!=p.Url || p.Claude!=r.Headers.Contains("x-api-key") ||
+            (p.Remote && !p.Claude)!=(r.Headers.Authorization!=null)) throw new Exception("payload");
+        string text=JsonSerializer.Serialize(Count++==0?new Step("click","teste",15,10):new Step("answer","fim"));
+        return new(){Content=p.Claude?JsonContent.Create(new{content=new[]{new{text}}}):JsonContent.Create(new{choices=new[]{new{message=new{content=text}}}})};
+    }
+}

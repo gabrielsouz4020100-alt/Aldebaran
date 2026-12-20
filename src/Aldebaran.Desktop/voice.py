@@ -1,0 +1,255 @@
+# Adapted from FreeFall voice.py (GPL-3.0). No recording files or network access.
+import os
+import sys
+import re
+import json
+import time
+from collections import deque
+from threading import Thread, Event
+from concurrent.futures import ThreadPoolExecutor
+import sounddevice as sd
+
+def microphones():
+    apis = sd.query_hostapis()
+    return [{"Id": d["index"], "Label": d["name"] + " · " + apis[d["hostapi"]]["name"]}
+            for d in sd.query_devices() if d["max_input_channels"]
+            and apis[d["hostapi"]]["name"] in ("Windows WASAPI", "MME") and d["index"] != 0]
+
+if "--devices" in sys.argv:
+    print(json.dumps(microphones()))
+    sys.exit(0)
+
+import numpy as np
+from faster_whisper import WhisperModel
+from faster_whisper.vad import get_vad_model
+
+RATE = 16000
+SESSION = "--session" in sys.argv
+HINT = "Comandos do computador em português do Brasil. Aplicativos: Brave, Calculadora, Bloco de Notas. Role para baixo. Pare de ouvir."
+CHUNK = 1536  # 96 ms
+taps = np.arange(-27,28)
+kernel = np.sinc(taps*.30) * np.hamming(len(taps))
+kernel = (kernel/kernel.sum()).astype("float32")
+
+class ShortWhisper(WhisperModel):
+    # The CPU encoder accepts an even number of mel frames. Keep 1 s of context.
+    limit = 3000
+    def encode(self, features):
+        return super().encode(np.ascontiguousarray(features[..., :self.limit]))
+
+def load(size):
+    return ShortWhisper(size, device="cpu", compute_type="int8", local_files_only=True, cpu_threads=4)
+
+def denoise(samples):
+    # Attenuate steady noise using the lower envelope of short-time spectra.
+    if len(samples)<3200:
+        return samples
+    x=np.pad(samples,(256,512))
+    window=np.hanning(512).astype("float32")
+    frames=np.lib.stride_tricks.sliding_window_view(x,512)[::128]
+    spec=np.fft.rfft(frames*window,axis=1)
+    power=np.abs(spec)**2
+    floor=np.quantile(power,.25,axis=0)
+    gain=np.sqrt(np.clip(1-2.0*floor/(power+1e-10),.12,1.))
+    filtered=np.fft.irfft(spec*gain,axis=1)*window
+    out=np.zeros_like(x)
+    for i,row in enumerate(filtered):
+        out[i*128:i*128+512]+=row
+    return out[256:256+len(samples)]/1.5
+
+def normalize(samples):
+    samples = samples - samples.mean()
+    peak = max(.001, float(np.max(np.abs(samples))))
+    return samples * min(18., .85/peak)
+
+def recognize(engine, audio, fast):
+    engine.limit = min(3000,max(520,(len(audio)//160+106)//2*2))
+    segments = list(engine.transcribe(audio,language="pt",beam_size=3 if fast else 2,
+        temperature=0, best_of=1, condition_on_previous_text=False, vad_filter=False,
+        initial_prompt=HINT if fast else None, without_timestamps=True,max_new_tokens=96)[0])
+    text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < .68)
+    text = re.sub(r"^(.{5,}?[.?!])(?:\s+\1)+$", r"\1", text.strip(),flags=re.I)
+    repeat=re.match(r"^(.{4,}?[.!?])\s+(.+)$",text)
+    if repeat:
+        first,tail=repeat.groups()
+        if len(tail)>=len(first)-1 and ((first.lower()+" ")*15).startswith(tail.lower()):
+            text=first
+    if text and ("Comandos do computador em" in text or "Aplicativos: Brave" in text):
+        return "", -10
+    return text, min((s.avg_logprob for s in segments), default=-10.)
+
+def decode(audio):
+    audio=normalize(denoise(audio))
+    text,score=recognize(model,audio,True)
+    # A missing operand can look confident in noisy speech.
+    incomplete = (len(re.findall(r"\d+",text))==1 and
+                  re.search(r"\b(multipli\w*|vezes|mais|menos|divid\w*|somar|calcul\w*)\b",text,re.I))
+    if incomplete and careful and not careful.done():
+        try:
+            careful.result(timeout=2)
+        except Exception:
+            pass
+    if (incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
+        second,confidence=recognize(careful.result(),audio,False)
+        complete=incomplete and len(re.findall(r"\d+",second))==2 and confidence>-.62
+        if second and (not text or confidence>score or complete):
+            text,score=second,confidence
+    if not text or score < -.85 or re.search(r"legendas pela comunidade|amara\.org|inscreva.se no canal",text,re.I):
+        return ""
+    return text
+
+def open_mic():
+    selected=int(os.environ.get("ALDEBARAN_MIC","-1"))
+    default=sd.query_devices(kind="input")
+    wasapi=next((d["index"] for d in sd.query_devices() if d["max_input_channels"]
+        and d["name"]==default["name"] and sd.query_hostapis(d["hostapi"])["name"]=="Windows WASAPI"),None)
+    device=selected if selected>=0 else wasapi
+    if device is not None:
+        info=sd.query_devices(device,"input")
+        try:
+            return sd.InputStream(device=device,channels=min(2,info["max_input_channels"]),
+                samplerate=48000,dtype="float32",latency="low"),3
+        except sd.PortAudioError:
+            if selected>=0 and int(info["default_samplerate"])!=44100: raise
+    return sd.InputStream(device=selected if selected>=0 else None,channels=1,samplerate=RATE,dtype="float32"),1
+
+def utterance():
+    for event, data in capture():
+        if event=="commit":
+            return data
+
+def capture(paused=None):
+    # Only this producer owns the audio stream. Recognition never blocks it.
+    vad=get_vad_model()
+    pre=deque(maxlen=8)
+    frames=[]
+    voiced=quiet=0
+    active=False
+    mic,factor=open_mic()
+    with mic:
+        yield "listening",None
+        while True:
+            if paused is not None and paused.is_set():
+                return
+            data,overflow=mic.read(CHUNK*factor)
+            if overflow:
+                frames.clear()
+                pre.clear()
+                active=False
+                voiced=quiet=0
+                yield "overflow",None
+                continue
+            if data.shape[1]>1:
+                data=data[:,int(np.argmax(data.std(axis=0)))]
+            else:
+                data=data[:,0]
+            frame=np.convolve(data,kernel,"same")[::3] if factor==3 else data.copy()
+            frame=frame-frame.mean()
+            rms=float(np.sqrt(np.mean(frame*frame)))
+            pre.append(frame)
+            if len(pre)<3: continue
+            probs=vad(normalize(np.concatenate(pre))).reshape(-1)
+            speech=rms>.00045 and float(np.max(probs[-4:]))>(.28 if active else .52)
+            yield "level",(min(100,round(rms*670)),int(active or speech))
+            if not active:
+                voiced=voiced+1 if speech else 0
+                if voiced>=2:
+                    frames=list(pre)
+                    active=True
+                    yield "start",None
+                continue
+            frames.append(frame)
+            if speech and quiet>=2:
+                yield "resume",None
+            quiet=0 if speech else quiet+1
+            if quiet==2:
+                yield "draft",np.concatenate(frames)
+            if quiet>=5 or len(frames)>=150:
+                yield "commit",np.concatenate(frames)
+                pre.clear()
+                frames=[]
+                voiced=quiet=0
+                active=False
+
+def call(events,emit,recognizer=decode):
+    # Speculate on pauses, but never authorize an action on an unfinished phrase.
+    pending=deque()
+    draft=None
+    def run(samples,started):
+        value=recognizer(samples).replace("\n"," ").replace("\t"," ")
+        return value,round((time.monotonic()-started)*1000)
+    def flush(wait=False):
+        while pending and (wait or pending[0][0].done()):
+            job,at=pending.popleft()
+            value,ms=job.result()
+            lag=round((time.monotonic()-at)*1000)
+            if lag>4500:
+                emit("stale")
+            else:
+                emit(f"final\t{ms}\t{lag}\t{value}")
+    with ThreadPoolExecutor(max_workers=1) as decoder:
+        for event,data in events:
+            flush()
+            if event=="level":
+                emit(f"level {data[0]} {data[1]}")
+            elif event=="draft":
+                if not pending:
+                    draft=decoder.submit(run,data,time.monotonic())
+            elif event=="commit":
+                if len(pending)>=3:
+                    while pending:
+                        pending.popleft()[0].cancel()
+                    emit("overload")
+                job=draft or decoder.submit(run,data,time.monotonic())
+                pending.append((job,time.monotonic()))
+                draft=None
+                emit("decoding")
+            elif event in ("resume","overflow"):
+                if draft:
+                    draft.cancel()
+                draft=None
+                if event=="overflow":emit(event)
+            else:
+                emit(event)
+        flush(True)
+
+def watch_parent(paused,wake):
+    # The pipe closes if the window crashes. No orphaned microphone process.
+    for line in sys.stdin:
+        if line.strip()=="mute":
+            wake.clear()
+            paused.set()
+        elif line.strip()=="resume":
+            paused.clear()
+            wake.set()
+    os._exit(0)
+
+if __name__=="__main__":
+    model=load("base")
+    careful=None
+    if "--check" in sys.argv:
+        print("ready",flush=True)
+    elif "--call" in sys.argv:
+        paused,wake=Event(),Event()
+        Thread(target=watch_parent,args=(paused,wake),daemon=True).start()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            careful=executor.submit(load,"small")
+            while True:
+                call(capture(paused),lambda line:print(line,flush=True))
+                print("muted",flush=True)
+                wake.wait()
+    elif SESSION:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            careful=executor.submit(load,"small")
+            for command in sys.stdin:
+                if command.strip()!="listen":break
+                sample=utterance()
+                print("decoding",flush=True)
+                t=time.perf_counter()
+                text=decode(sample).replace("\n"," ")
+                print(f"{round((time.perf_counter()-t)*1000)}\t{text}",flush=True)
+                del sample
+    else:
+        print("ready",flush=True)
+        sample=sd.rec(8*RATE,samplerate=RATE,channels=1,dtype="float32",blocking=True)
+        print(decode(sample[:,0]),flush=True)
