@@ -55,7 +55,7 @@ internal sealed class AgentPointer : IDisposable
             SetWindowLong(h,-20,GetWindowLong(h,-20)|0x08000020);
             win.Show();
             var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
-            double x=GetSystemMetrics(0)*.69,y=62,sx=x,sy=y,tx=x,ty=y;
+            double duration=140, x=GetSystemMetrics(0)*.69,y=62,sx=x,sy=y,tx=x,ty=y;
             var clock=System.Diagnostics.Stopwatch.StartNew();
             void Position(){
                 var scale=VisualTreeHelper.GetDpi(win);
@@ -63,12 +63,13 @@ internal sealed class AgentPointer : IDisposable
             }
             Position();
             timer.Tick+=(_,_)=>{
-                var t=1-Math.Pow(Math.Max(0,1-clock.ElapsedMilliseconds/140d),3);
+                var t=1-Math.Pow(Math.Max(0,1-clock.ElapsedMilliseconds/duration),3);
                 x=sx+(tx-sx)*t;y=sy+(ty-sy)*t;
                 Position();
                 if(t>=1)timer.Stop();
             };
             move=(a,b,label)=>{
+                duration=label.Length==1?45:140;
                 title.Text="Aldebaran · "+label;
                 sx=x;sy=y;tx=a;ty=b;
                 clock.Restart();timer.Start();
@@ -90,7 +91,7 @@ internal sealed class AgentPointer : IDisposable
         var pointer=temporary??active!;
         var d=await pointer.ready.Task.WaitAsync(token);
         await d.InvokeAsync(()=>pointer.move!((int)(rect.Left+rect.Width/2),(int)(rect.Top+rect.Height/2),label));
-        await Task.Delay(label.Length==1 || label=="Limpar"?185:310,token);
+        await Task.Delay(label.Length==1?65:label=="Limpar"?185:310,token);
     }
     public void Dispose()
     {
