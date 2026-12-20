@@ -29,6 +29,7 @@ static class Navigation
         if(!r.IsEmpty) await AgentPointer.Show(new System.Windows.Rect(r.Left+Math.Min(r.Width/2,160),r.Top+30,2,2),action,token);
     }
 
+    internal static nint Foreground=>GetForegroundWindow();
     public static async Task PointToActive(CancellationToken token)
     {
         var h=GetForegroundWindow();

@@ -58,14 +58,14 @@ public sealed class Conversation
         return one is >=0 and <=9?(ten*10+one).ToString():null;
     }
     public static bool Interrupt(string words)=>words is "pare" or "parar" or "cancela" or "cancelar" or
-        "cancele" or "cancele isso" or "para tudo" or "pare tudo" or "cancelar acao" or "nao era isso";
+        "cancele" or "cancele isso" or "para tudo" or "pare tudo" or "cancelar acao" or "nao era isso" or "para ai" or "pode cancelar" or "cancela isso" or "cancela tudo";
     public static string Correct(string text)=>Regex.Replace(text.Trim(),
         @"^(?:(?:não|nao)[, ]+)?(?:na verdade|corrigindo|quis dizer|eu quis dizer|em vez disso|melhor dizendo|troca por)\b[\s,.:]*",
         "",RegexOptions.IgnoreCase);
     public static string[] Split(string speech)
     {
-        if(Regex.IsMatch(VoicePlanner.Clean(speech),@"\b(nao|nunca|evite|sem abrir)\b"))return [speech];
-        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|maximize|restaure|abra|mostre|role|volte|mude|leia|resuma|clique)\b))",RegexOptions.IgnoreCase)
+        if(Regex.IsMatch(VoicePlanner.Clean(speech),@"\b(nao|nunca|evite|sem abrir|digite|escreva|preencha)\b"))return [speech];
+        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|leia|resuma|clique|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
             .Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();
         if(steps.Length is 0 or >4)throw new InvalidDataException("Peça até quatro ações de cada vez.");
         return steps;
@@ -76,8 +76,11 @@ public sealed class Conversation
         string words=VoicePlanner.Clean(speech);
         if(Regex.IsMatch(words,@"\b(nao|nunca|evite|cancele|exceto|sem abrir)\b"))
             return speech;
-        var q=Regex.Replace(words,@"^(?:aldebaran |agora |e agora |por favor |voce |sera que |consegue |pode |poderia |da pra |tem como |eu |gostaria que |queria que |quero que |preciso que |me )+","");
-        q=Regex.Replace(q,@" (pra mim|para mim|por favor|por gentileza)$","");
+        if(Regex.IsMatch(words,@"\b(digite|escreva|preencha)\b"))return speech;
+        var q=Regex.Replace(words,@"^(?:aldebaran |agora |e agora |por favor |voce |sera que |consegue |conseguiria |teria como |faz o favor de |pode |poderia |da pra |tem como |eu |gostaria que |queria que |quero que |preciso que |me )+","");
+        q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
+        if(q is "quero anotar uma coisa" or "preciso anotar algo" or "quero fazer uma anotacao" or "preciso fazer uma anotacao")
+            return "abra bloco de notas";
         if(awaitingBrowser){
             awaitingBrowser=false;
             var browser=Regex.Replace(q,@"^(?:o |um |pode ser o )","");

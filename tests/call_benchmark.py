@@ -60,13 +60,22 @@ if __name__=="__main__":
     voice.careful=voice.ThreadPoolExecutor(1).submit(voice.load,"small")
     phrases=["Abra o bloco de notas.", "Calcule cinquenta e dois mais noventa.", "Role para baixo.", "Pare de ouvir."]
     frames=[np.zeros(9000,dtype="float32")]
-    for phrase in phrases:frames.extend((synth(phrase),np.zeros(12000,dtype="float32")))
+    ends=[]
+    for phrase in phrases:
+        samples=synth(phrase)
+        ends.append((sum(map(len,frames))+np.flatnonzero(np.abs(samples)>.003)[-1]+1)/voice.RATE)
+        frames.extend((samples,np.zeros(12000,dtype="float32")))
     frames.append(np.zeros(32000,dtype="float32"))
     source=Replay(np.concatenate(frames))
     results=[]
+    latency=[]
     def emit(line):
         if not line.startswith("level"):print(round(time.monotonic()-source.start,2),line,flush=True)
-        if line.startswith("final"):results.append(line)
+        if line.startswith("final"):
+            latency.append(round(1000*(time.monotonic()-source.start-ends[len(results)])))
+            results.append(line)
     voice.call(paced(source),emit)
     assert len(results)==len(phrases),results
-    print("finals",len(results),"median ms after endpoint",np.median([int(s.split("\t")[2]) for s in results]))
+    print("ms from last sound to text",latency,"median",np.median(latency))
+    for line,expected in zip(results,["bloco de notas","52 mais 90","para baixo","de ouvir"]):
+        assert expected in line.lower(),line

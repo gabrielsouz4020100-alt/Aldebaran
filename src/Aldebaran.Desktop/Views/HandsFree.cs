@@ -59,8 +59,10 @@ public sealed partial class MainWindow
             Status.Text="Buscando "+name+" nos aplicativos do Windows…";
             Via.Text="Via Windows · comando local";
             Via.Visibility=Visibility.Visible;
+            var before=Navigation.Foreground;
             var result=await Task.Run(()=>OpenInstalled(name,token),token);
-            await Task.Delay(600,token);
+            for(int i=0;i<15 && Navigation.Foreground==before;i++)
+                await Task.Delay(40,token);
             await Task.Run(()=>Navigation.PointToActive(token),token);
             return result;
         }
@@ -215,7 +217,8 @@ public sealed partial class MainWindow
                         Meter.Value=int.Parse(line.Split(' ')[1]);
                         continue;
                     }
-                    if(line=="start"){Heard.Text="Ouvindo sua frase…";continue;}
+                    if(line.StartsWith("partial\t")){Heard.Text=line[8..]+"…";continue;}
+                    if(line is "start" or "resume"){Heard.Text="Ouvindo sua frase…";continue;}
                     if(line=="decoding"){Heard.Text="Interpretando…";continue;}
                     if(line is "overflow" or "overload" or "stale"){
                         Heard.Text="Parte do áudio não chegou a tempo. Repita o pedido.";
@@ -225,7 +228,7 @@ public sealed partial class MainWindow
                     var decoded=line.Split('\t',4);
                     string speech=decoded[3].Trim();
                     if(speech.Length==0){Heard.Text="Não entendi bem. Pode repetir?";continue;}
-                    Heard.Text=speech+"  ·  "+decoded[2]+" ms após a pausa";
+                    Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";
                     Prompt.Text=speech;
                     var words=VoicePlanner.Clean(speech);
                     if(words is "silenciar microfone" or "silencie o microfone" or "pausar microfone"){

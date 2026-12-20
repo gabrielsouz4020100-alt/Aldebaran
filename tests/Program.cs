@@ -51,6 +51,11 @@ var f=new Frame("YWJj",100,100,0,0,100,100);
 var c=new Config(Provider.All.Single(x=>x.Name=="Ollama"),"test","",false,true,true,true);
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
 var memory=new Conversation();
+Check(memory.Resolve("Teria como você abrir o Brave pra mim, por favor?")=="abra brave","pedido com cortesia");
+Check(memory.Resolve("Preciso fazer uma anotação")=="abra bloco de notas","intenção de anotar");
+Check(Conversation.Split("Abre o Brave e minimiza ele").Length==2,"sequência informal");
+Check(Conversation.Split("Digite abra o Brave e minimize ele").Length==1,"ditado não dispara sequência");
+Check(Conversation.Interrupt("cancela isso"),"cancelamento informal");
 Check(memory.Resolve("Eu queria que você abrisse o bloco de notas pra mim.")=="abra bloco de notas","pedido indireto");
 Check(memory.Resolve("Eu preciso ver meus downloads")=="abra downloads","pasta implícita");
 try{memory.Resolve("Quero abrir o navegador");throw new Exception("navegador incerto");}catch(InvalidDataException){}

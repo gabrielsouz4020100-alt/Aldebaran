@@ -84,11 +84,6 @@ def decode(audio):
     # A missing operand can look confident in noisy speech.
     incomplete = (len(re.findall(r"\d+",text))==1 and
                   re.search(r"\b(multipli\w*|vezes|mais|menos|divid\w*|somar|calcul\w*)\b",text,re.I))
-    if incomplete and careful and not careful.done():
-        try:
-            careful.result(timeout=2)
-        except Exception:
-            pass
     if (incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
         second,confidence=recognize(careful.result(),audio,False)
         complete=incomplete and len(re.findall(r"\d+",second))==2 and confidence>-.62
@@ -147,7 +142,10 @@ def capture(paused=None):
             frame=frame-frame.mean()
             rms=float(np.sqrt(np.mean(frame*frame)))
             pre.append(frame)
-            if len(pre)<3: continue
+            # Keep draining completed turns while the next VAD window fills.
+            if len(pre)<3:
+                yield "level",(min(100,round(rms*670)),0)
+                continue
             probs=vad(normalize(np.concatenate(pre))).reshape(-1)
             speech=rms>.00045 and float(np.max(probs[-4:]))>(.28 if active else .52)
             yield "level",(min(100,round(rms*670)),int(active or speech))
@@ -159,12 +157,19 @@ def capture(paused=None):
                     yield "start",None
                 continue
             frames.append(frame)
-            if speech and quiet>=2:
+            if speech and quiet>=1:
                 yield "resume",None
             quiet=0 if speech else quiet+1
-            if quiet==2:
+            if quiet==1:
                 yield "draft",np.concatenate(frames)
-            if quiet>=5 or len(frames)>=150:
+            if len(frames)>=150 and quiet<4:
+                yield "overflow",None
+                pre.clear()
+                frames=[]
+                voiced=quiet=0
+                active=False
+                continue
+            if quiet>=4:
                 yield "commit",np.concatenate(frames)
                 pre.clear()
                 frames=[]
@@ -175,6 +180,8 @@ def call(events,emit,recognizer=decode):
     # Speculate on pauses, but never authorize an action on an unfinished phrase.
     pending=deque()
     draft=None
+    preview=False
+    pause=None
     def run(samples,started):
         value=recognizer(samples).replace("\n"," ").replace("\t"," ")
         return value,round((time.monotonic()-started)*1000)
@@ -190,9 +197,15 @@ def call(events,emit,recognizer=decode):
     with ThreadPoolExecutor(max_workers=1) as decoder:
         for event,data in events:
             flush()
+            if event=="level" and draft and draft.done() and not preview and not draft.cancelled():
+                preview=True
+                if not draft.exception() and draft.result()[0]:
+                    emit("partial\t"+draft.result()[0])
             if event=="level":
                 emit(f"level {data[0]} {data[1]}")
             elif event=="draft":
+                pause=time.monotonic()-CHUNK/RATE
+                preview=False
                 if not pending:
                     draft=decoder.submit(run,data,time.monotonic())
             elif event=="commit":
@@ -201,14 +214,17 @@ def call(events,emit,recognizer=decode):
                         pending.popleft()[0].cancel()
                     emit("overload")
                 job=draft or decoder.submit(run,data,time.monotonic())
-                pending.append((job,time.monotonic()))
+                pending.append((job,pause if pause is not None else time.monotonic()))
+                pause=None
                 draft=None
                 emit("decoding")
+                flush()
             elif event in ("resume","overflow"):
                 if draft:
                     draft.cancel()
                 draft=None
-                if event=="overflow":emit(event)
+                pause=None
+                emit(event)
             else:
                 emit(event)
         flush(True)
