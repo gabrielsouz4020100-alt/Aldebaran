@@ -102,9 +102,37 @@ public sealed class Conversation(string? defaultBrowser=null)
     public static string Correct(string text)=>Regex.Replace(text.Trim(),
         @"^(?:(?:não|nao)[, ]+)?(?:na verdade|corrigindo|quis dizer|eu quis dizer|em vez disso|melhor dizendo|troca por)\b[\s,.:]*",
         "",RegexOptions.IgnoreCase);
+    // Scope a request to an explicitly named destination without sending other window titles to a model.
+    static string[]? Destination(string speech)
+    {
+        const string action=@"(?:clique|clica|selecione|marque|aponte|digite|escreva|preencha|procure|pesquise|busque|leia|resuma|encontre|localize|mostre|role|abra|verifique)";
+        var match=Regex.Match(speech.Trim(),@"^(?:na|no)\s+(?:(aba|guia|janela)\s+(?:(?:da|do|de)\s+)?)?([^,;]{2,65}?)[,\s]+("+action+@"\b.+)$",RegexOptions.IgnoreCase);
+        if(!match.Success)return null;
+        string name=VoicePlanner.Clean(match.Groups[2].Value);
+        string rest=match.Groups[3].Value;
+        if(Regex.IsMatch(name,@"\b(ou|e|sem|depois|exceto|menos)\b"))return null;
+        return match.Groups[1].Value.ToLowerInvariant() switch{
+            "aba" or "guia" => ["mude para a aba "+name,rest],
+            "janela" => ["mude para a janela "+name,rest],
+            _ when WindowIntent.ProcessFor(name)!=null => ["abra "+(AppCommands.Exact(name)??name),rest],
+            _ => null
+        };
+    }
+
     public static string[] Split(string speech)
     {
-        if(Regex.IsMatch(VoicePlanner.Clean(speech),@"\b(nao|nunca|evite|sem abrir|digite|escreva|preencha)\b"))return [speech];
+        var words=VoicePlanner.Clean(speech);
+        if(Regex.IsMatch(words,@"\b(nao|nunca|evite|sem abrir|cancele|cancelar)\b"))return [speech];
+        if(Destination(speech) is {} scoped)return scoped;
+        if(Regex.IsMatch(words,@"\b(digite|digita|escreva|escreve|preencha|preenche)\b")){
+            var m=Regex.Match(speech.Trim(),@"^(.+?)\s+e\s+(?:depois\s+)?((?:digite|digita|escreva|escreve|preencha|preenche)\s+.+)$",RegexOptions.IgnoreCase);
+            if(m.Success){
+                var first=m.Groups[1].Value;
+                if(BrowserTab.Request(first)!=null || WindowIntent.Request(first)!=null || AppCommands.Match(VoicePlanner.Clean(first))!=null)
+                    return [first,m.Groups[2].Value];
+            }
+            return [speech];
+        }
         var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|troque|va|vá|leia|resuma|clique|clica|pesquise|pesquisa|busque|procure|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
             .Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();
         if(steps.Length is 0 or >4)throw new InvalidDataException("Peça até quatro ações de cada vez.");
@@ -123,11 +151,13 @@ public sealed class Conversation(string? defaultBrowser=null)
         appListUntil=0;
         if(Regex.IsMatch(words,@"\b(nao|nunca|evite|cancele|exceto|sem abrir)\b"))
             return speech;
-        if(Regex.IsMatch(words,@"\b(digite|escreva|preencha)\b"))return speech;
+        if(Regex.IsMatch(words,@"\b(digite|digita|escreva|escreve|preencha|preenche)\b"))return speech;
         var q=Regex.Replace(words,@"^(?:aldebaran |agora |e agora |por favor |voce |sera que |consegue |conseguiria |teria como |faz o favor de |pode |poderia |da pra |tem como |eu |gostaria que |queria que |quero que |preciso que |me )+","");
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
         // Only strip conversational fillers before a complete opening request.
         q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(Regex.IsMatch(q,@"^(?:abra|abre|abrir) (?:o |a )?(?:menu|link|botao|campo|item|opcao|icone)\b"))
+            return "clique no "+Regex.Replace(q,@"^(?:abra|abre|abrir) (?:o |a )?","");
         if(BrowserTab.Relative(q)!=null)return q;
         if(BrowserTab.Search(speech)!=null)return speech;
         if(WindowIntent.ChatGptBrowser(q))return "mude para chatgpt brave";

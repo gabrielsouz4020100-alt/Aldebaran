@@ -329,6 +329,23 @@ Check(BrowserTab.Search("busque a estrela Aldebaran no navegador")=="a estrela A
 Check(Conversation.Split("Abre o Brave e pesquisa estrela Aldebaran").Length==2,"abre e pesquisa");
 foreach(var phrase in new[]{"não abra nova aba","digite próxima aba","nunca pesquise isso","pesquise minha senha","pesquise nesta página"})
     Check(BrowserTab.Search(phrase)==null && BrowserTab.Relative(phrase)==null,phrase);
+Check(Conversation.Split("No Brave, clique no link Notícias").SequenceEqual(["abra brave","clique no link Notícias"]),"destino antes do clique");
+Check(Conversation.Split("Na aba Lua, clique no botão Testar").SequenceEqual(["mude para a aba lua","clique no botão Testar"]),"destino por aba");
+Check(Conversation.Split("Abra o Bloco de Notas e digite A e B").SequenceEqual(["Abra o Bloco de Notas","digite A e B"]),"preserva complemento do ditado");
+Check(Conversation.Split("Na aba Lua, não clique em Testar").Length==1,"sem sequência negada");
+Check(Conversation.Split("Digite no Brave, clique no botão Testar").Length==1,"nunca interpretar ditado");
+Check(LocalButton.Parse("clique no link Notícias")==("noticias",true),"link por nome");
+Check(LocalButton.Parse("clique no campo Nome")==("nome",true),"campo por nome");
+Check(LocalButton.Parse(new Conversation().Resolve("Abra o menu Arquivo"))==("arquivo",true),"menu em vez de aplicativo");
+Check(LocalButton.Parse("Não clique na opção Salvar")==null,"negação de opção");
+Check(BrowserTab.Relative("Volte para aba anterior.")=="previous","aba anterior sem artigo");
+VoicePlanner.Check(new Step("inspect","verificar"),"compare as opções");
+try{VoicePlanner.Check(new Step("inspect","verificar"),"boa tarde");throw new Exception("inspeção indevida");}catch(InvalidDataException){}
+Check(true,"não pedir imagem por saudação");
+Check(gate.Accept("Fique no botão Verificar.",false,500).Command==null,"verbo de clique incerto");
+Check(LocalButton.Fill("Preencha o campo Nome com João Silva")==("nome","João Silva"),"ditado com acentos no campo certo");
+foreach(var denied in new[]{"não preencha o campo nome com Orion","preencha o campo senha com segredo","preencha o campo nome com João e clique em Enviar","preencha o campo nome com meu nome"})
+    Check(LocalButton.Fill(denied)==null,"não preencher automaticamente");
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

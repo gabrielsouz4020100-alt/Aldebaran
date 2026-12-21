@@ -104,6 +104,20 @@ class BraveNav
                 Console.WriteLine(await Navigation.MoveTab(browser,direction,Cts.Token));
                 if(!Selected(tabs.Handle).Contains(direction=="next"?"verde":"azul",StringComparison.OrdinalIgnoreCase))throw new Exception("Seleção relativa falhou");
             }
+            await Form(browser);
+            var updated=WindowDesktop.List().Single(w=>w.Handle==browser.Handle);
+            var local=new WindowDesktop(updated);
+            var sw=Stopwatch.StartNew();
+            var frame=await local.Capture(Cts.Token);
+            var map=local.Map=ControlMap.Read(updated,frame,Cts.Token);
+            var form=LocalButton.Fill("Preencha o campo Sobrenome com Silva")!.Value;
+            var entry=map.Match(form.Label)!;
+            int approvals=0;
+            var verdict=await local.FillNamed(entry,frame,form.Text,s=>Task.FromResult(++approvals==1 && s.text=="Silva"),Cts.Token);
+            Console.WriteLine(verdict+" em "+sw.ElapsedMilliseconds+" ms");
+            if(!verdict.StartsWith("Campo preenchido") || approvals!=1)throw new Exception("Preenchimento não confirmado");
+            var refusal=await local.FillNamed(entry,frame,"Outro",s=>throw new Exception("Não sobrescrever"),Cts.Token);
+            if(!refusal.StartsWith("Pausada"))throw new Exception("Sobrescrita indevida");
             owned=browser;
             var search=args.Contains("--search");
             var outcome=await Navigation.NewTab(browser,search?"estrela Aldebaran":null,Cts.Token);
@@ -128,9 +142,45 @@ class BraveNav
             if(!keep && Directory.GetParent(dir)?.FullName==Path.TrimEndingDirectorySeparator(Path.GetTempPath()) &&
                 Path.GetFileName(dir)=="AldebaranBrave_"+sfx){
                 await Task.Delay(3200);
-                try{Directory.Delete(dir,true);}catch(IOException){Console.WriteLine("Perfil temporário ainda ocupado.");}
+                foreach(int ms in new[]{100,600,1500}){
+                    try{
+                        foreach(var file in Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories))
+                            if(File.GetAttributes(file).HasFlag(FileAttributes.ReadOnly))File.SetAttributes(file,FileAttributes.Normal);
+                        Directory.Delete(dir,true);
+                        break;
+                    }catch(IOException){await Task.Delay(ms);}
+                }
+                if(Directory.Exists(dir))Console.WriteLine("Perfil temporário ainda ocupado.");
             }
         }
+    }
+
+    static async Task Form(Target target){
+        var token=Cts.Token;
+        var desktop=new WindowDesktop(target);
+        using var pointer=AgentPointer.Start(token);
+        foreach(var command in new[]{"Clique no campo Nome da estrela","Orion","Clique no botão Verificar estrela","Clique no link Mudar cor"}){
+            var frame=await desktop.Capture(token);
+            var map=desktop.Map=ControlMap.Read(target,frame,token);
+            Step step;
+            if(command=="Orion")step=new("type","texto de teste",text:command);
+            else{
+                var label=LocalButton.Parse(command)!.Value.Label;
+                var item=map.Match(label)??throw new Exception("O controle não foi mapeado: "+label);
+                Console.WriteLine(item.Role.ProgrammaticName+" "+label);
+                step=map.Named(item,"click");
+            }
+            await desktop.Prepare(step,frame,token);
+            if(desktop.PixelClick)throw new Exception("Não esperava clique por coordenada");
+            await desktop.Execute(step,frame,token);
+            await Task.Delay(350);
+            var evidence=await desktop.Verify(step,frame,await desktop.Capture(token),token);
+            Console.WriteLine(evidence);
+            if(evidence==null)throw new Exception("Sem efeito: "+command);
+        }
+        var title=AutomationElement.FromHandle(target.Handle).Current.Name;
+        if(!title.Contains("Confirmado Orion Verde 1"))throw new Exception("Título não confirmou o formulário");
+        Console.WriteLine("OK campo, texto, botão e link da página, uma única vez.");
     }
 
     static string Suffix(){
@@ -143,7 +193,10 @@ class BraveNav
         var path=Path.Combine(dir,title.Replace(" ","_")+".html");
         var html="<!doctype html><meta charset=utf-8><title>"+title+"</title>"
             +"<style>body{background:#10192a;color:white;font:24px Segoe UI;text-align:center;margin-top:14vh}</style>"
-            +"<small>ALDEBARAN · TESTE LOCAL</small><h1>"+title+"</h1><p>Ensaio isolado · nenhum dado pessoal.</p>";
+            +"<small>ALDEBARAN · TESTE LOCAL</small><h1>"+title+"</h1><p>Ensaio isolado · nenhum dado pessoal.</p>"
+            +"<input aria-label='Sobrenome'><input aria-label='Nome da estrela' id='nome'><button onclick=\"document.title='Aldebaran Confirmado '+nome.value+' Verde '+(++n)+' '+sufixo;this.textContent='Pronto'\">Verificar estrela</button>"
+            +"<a style='color:white' href='#verde' onclick=\"document.body.style.background='green'\">Mudar cor</a>"
+            +"<script>let n=0,sufixo=document.title.split(' ').pop();</script>";
         File.WriteAllText(path,html,new UTF8Encoding(false));
         return path;
     }
@@ -157,6 +210,7 @@ class BraveNav
         info.ArgumentList.Add("--no-first-run");
         info.ArgumentList.Add("--no-default-browser-check");
         info.ArgumentList.Add("--disable-sync");
+        info.ArgumentList.Add("--disable-background-mode");
         foreach(var u in urls)info.ArgumentList.Add(u);
         Process.Start(info);
     }

@@ -45,14 +45,16 @@ public class TaskEngine(IAIConnector ai, IDesktop? desktop, Func<Step,Frame,Task
                 Objetivo do usuário: {{objective}}
                 Histórico de observações locais: {{history}}
                 """;
+            var clock=System.Diagnostics.Stopwatch.StartNew();
             var step=await ai.Plan(c,prompt,frame,token);
+            long planMs=clock.ElapsedMilliseconds;
             token.ThrowIfCancellationRequested();
             SecuritySupervisor.Validate(c,step,frame);
             if(step.action=="answer")return step.message;
             if(step.action=="drag" && !System.Text.RegularExpressions.Regex.IsMatch(objective,@"(?i)\b(arraste|arrastar|arrasta|drag)\b"))
                 return "Pausada · arrasto exige pedido explícito.";
             if(i==7 || frame==null)break;
-            if(step.action!="scroll" && !attempted.Add((step.action,step.x,step.y,step.text)))
+            if(step.action is not ("scroll" or "detail") && !attempted.Add((step.action,step.x,step.y,step.text)))
                 return "Pausada · ação repetida. Confira o resultado antes de retomar.";
             var checkedDesktop=desktop as ICheckedDesktop;
             if(step.action=="detail"){
@@ -63,11 +65,14 @@ public class TaskEngine(IAIConnector ai, IDesktop? desktop, Func<Step,Frame,Task
                 continue;
             }
             if(checkedDesktop!=null)await checkedDesktop.Prepare(step,frame,token);
-            status("Confira a ação proposta.");
+            status("Preparando · "+step.action);
             if(!await confirm(step,frame))return "Interrompido. A ação proposta foi recusada.";
             token.ThrowIfCancellationRequested();
             status("Executando · Esc para interromper");
+            clock.Restart();
             await desktop!.Execute(step,frame,token);
+            long actionMs=clock.ElapsedMilliseconds;
+            clock.Restart();
             status("Verificando o resultado");
             string? evidence=null;
             Frame? next=null;
@@ -83,7 +88,7 @@ public class TaskEngine(IAIConnector ai, IDesktop? desktop, Func<Step,Frame,Task
                 if(evidence!=null)break;
             }
             if(evidence==null)return "Pausada · sem efeito confirmado. Confira a janela. Não repeti a ação.";
-            status("Verificado · "+evidence);
+            status($"Verificado · {evidence} · modelo {planMs} ms · ação {actionMs} ms · conferência {clock.ElapsedMilliseconds} ms");
             history+=$"\n{i}. {step.action} ({step.x},{step.y}) · {evidence}";
             frame=next;
         }

@@ -99,6 +99,12 @@ def spoken(text):
     text=re.sub(r"[\[(\*]\s*(?:blank_audio|silence|silêncio|noise|ruído|música|music|risos|coughs?)\s*[\])\*]|[♪♫]+"," ",text,flags=re.I)
     return " ".join(text.split()) if any(c.isalnum() for c in text) else ""
 
+def navigation_retry(text):
+    # Restrict the second pass to malformed commands. "Fique" by itself is not a click.
+    if re.match(r"^(?:flick|fique|click|cliquei)\s+(?:no|na|em)\s+(?:campo|bot[aã]o|link|menu)\b",text,re.I):
+        return r"^(?:clique|clica|clicar)\s+(?:no|na|em)\s+(?:campo|bot[aã]o|link|menu)\b"
+    return None
+
 def decode(audio):
     if not audible(audio):return ""
     original=audio
@@ -109,11 +115,19 @@ def decode(audio):
                   re.search(r"\b(multipli\w*|vezes|mais|menos|divid\w*|somar|calcul\w*)\b",text,re.I))
     # Retry a short, malformed launch verb with the independent recognizer.
     retry_verb = re.match(r"^(?:avery|avena|abriu|abril|inci)\b",text,re.I) and len(text.split())<=7
-    if (retry_verb or incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
+    # Split verb from Whisper. Preserve the entire search query for user review.
+    text=re.sub(r"^pesquis\s+e(?=\s+(?:no|na)\s+(?:navegador|internet|google)\b)","Pesquise",text,flags=re.I)
+    retry_navigation=navigation_retry(text)
+    if (retry_navigation or retry_verb or incomplete or not text or score < -.51) and careful and careful.done() and not careful.exception():
         second,confidence=recognize(careful.result(),normalize(original),False)
         complete=incomplete and len(re.findall(r"\d+",second))==2 and confidence>-.62
         recovered=retry_verb and confidence>-.50 and re.match(r"^(?:abra|abre|abri|abrir|abram|inicie)\b",second,re.I)
-        if second and (not text or confidence>score or complete or recovered):
+        if retry_navigation:
+            def tail(phrase):
+                return re.findall(r"\w+",phrase.casefold())[1:]
+            if confidence>-.55 and tail(text)==tail(second) and re.match(retry_navigation,second,re.I) and not re.search(r"\b(não|nao|nunca|cancele|depois)\b",second,re.I):
+                text,score="Clique "+text.split(maxsplit=1)[1],confidence
+        elif second and (not text or confidence>score or complete or recovered):
             text,score=second,confidence
     if not text or score < -.85 or re.search(r"legendas pela comunidade|amara\.org|inscreva.se no canal",text,re.I):
         return ""

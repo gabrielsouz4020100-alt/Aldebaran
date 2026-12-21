@@ -23,7 +23,7 @@ public record Provider(string Name, string Url, string Example, bool Remote=fals
 }
 public record Config(Provider Provider,string Model,string Key,bool External,bool Screen,bool Mouse,bool Keyboard,int Profile=0);
 public record Frame(string Jpeg,int Width,int Height,int Left,int Top,int OriginalWidth,int OriginalHeight);
-public record Step(string action,string message,int? x=null,int? y=null,string? text=null,int? x2=null,int? y2=null);
+public record Step(string action,string message,int? x=null,int? y=null,string? text=null,int? x2=null,int? y2=null,int? control=null);
 public interface IDesktop
 {
     Task<Frame> Capture(CancellationToken token);

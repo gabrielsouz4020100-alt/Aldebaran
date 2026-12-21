@@ -41,6 +41,41 @@ public partial class WindowDesktop
         catch{Send(release);throw;}
     }
 
+    Position CheckClickPoint(Step step,Frame frame)
+    {
+        Guard(frame);
+        var (x,y)=Gesture.Pixel(frame,step.x!.Value,step.y!.Value);
+        var pos=new Position{X=x,Y=y};
+        var origin=new Position();
+        if(!ClientToScreen(target.Handle,ref origin) || !GetClientRect(target.Handle,out var area) ||
+            x<origin.X || y<origin.Y || x>=origin.X+area.R || y>=origin.Y+area.B ||
+            GetAncestor(WindowFromPoint(pos),2)!=target.Handle || GetAsyncKeyState(1)<0 || GetAsyncKeyState(2)<0)
+            throw new InvalidOperationException("O ponto está encoberto ou fora da janela.");
+        var element=AutomationElement.FromPoint(new System.Windows.Point(x,y));
+        if(element==null || element.Current.IsPassword || !element.Current.IsEnabled)
+            throw new InvalidOperationException("Ponto protegido ou indisponível.");
+        NoModifiers();
+        return pos;
+    }
+
+    async Task ClickPoint(Step step,Frame frame,CancellationToken token)
+    {
+        var point=CheckClickPoint(step,frame);
+        token.ThrowIfCancellationRequested();
+        if(!SetCursorPos(point.X,point.Y))throw new InvalidOperationException("O Windows recusou o ponteiro.");
+        await Task.Delay(90,token);
+        var fresh=await Capture(token);
+        if(!SameRegion(frame,fresh,step.x!.Value,step.y!.Value))
+            throw new InvalidOperationException("O alvo mudou ao mover o ponteiro.");
+        CheckClickPoint(step,frame);
+        if(!GetCursorPos(out var now) || now.X!=point.X || now.Y!=point.Y)
+            throw new InvalidOperationException("O mouse foi movido. Não cliquei.");
+        token.ThrowIfCancellationRequested();
+        Guard(frame);
+        try{Send(new Input64{mouseFlags=2},new Input64{mouseFlags=4});}
+        catch{Send(new Input64{mouseFlags=4});throw;}
+    }
+
     async Task Drag(Step step,Frame f,CancellationToken token){
         var start=Gesture.Pixel(f,step.x!.Value,step.y!.Value);
         var end=Gesture.Pixel(f,step.x2!.Value,step.y2!.Value);

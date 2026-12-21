@@ -89,7 +89,13 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
         .Cast<AutomationElement>().Where(a=>a.Current.IsEnabled && !a.Current.IsOffscreen && !a.Current.IsPassword &&
             !a.Current.BoundingRectangle.IsEmpty);
 
+    static bool Clickable(AutomationElement a)=>a.Current.ControlType==ControlType.Edit ||
+        a.TryGetCurrentPattern(InvokePattern.Pattern,out _) || a.TryGetCurrentPattern(SelectionItemPattern.Pattern,out _) ||
+        a.TryGetCurrentPattern(TogglePattern.Pattern,out _) || a.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out _);
+
     AutomationElement Resolve(Step s,Frame f){
+        if(s.action=="click" && s.control!=null)
+            return (Map??throw new InvalidOperationException("Mapa de controles indisponível.")).Resolve(s,f);
         var nodes=Controls(target.Handle);
         if(s.action=="key")return nodes.FirstOrDefault(a=>a.Current.HasKeyboardFocus&&a.Current.ControlType!=ControlType.MenuBar&&a.Current.ControlType!=ControlType.TitleBar)??throw new InvalidOperationException("Sem controle em foco.");
         if(s.action=="type" && field!=null && nodes.Any(a=>Automation.Compare(a,field)))return field;
@@ -102,20 +108,33 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
         if(s.action=="click"){
             var (x,y)=Point(s,f);
             var control=nodes.Where(a=>a.Current.BoundingRectangle.Contains(x,y) &&
-                (a.Current.ControlType==ControlType.Edit || a.TryGetCurrentPattern(InvokePattern.Pattern,out _)))
+                Clickable(a))
                 .OrderBy(a=>a.Current.BoundingRectangle.Width*a.Current.BoundingRectangle.Height).FirstOrDefault();
             if(control!=null)return control;
+            throw new NoAccessibleControl();
         }
         throw new InvalidOperationException("Controle ausente ou incompatível com a ação.");
     }
 
+    sealed class NoAccessibleControl:Exception{}
     public Task Prepare(Step s,Frame f,CancellationToken token)=>Task.Run(()=>{
         token.ThrowIfCancellationRequested();
         Guard(f);
         marked=false;
         plannedEdit=false;
+        PixelClick=false;
         if(s.action is "mark" or "drag")return;
-        planned=Resolve(s,f);
+        try{planned=Resolve(s,f);}
+        catch(NoAccessibleControl) when(s.action=="click" && s.control==null){
+            planned=null;
+            PixelClick=true;
+            CheckClickPoint(s,f);
+            return;
+        }
+        if(s.action=="click" && !Clickable(planned)){
+            PixelClick=true;
+            CheckClickPoint(s,f);
+        }
         bounds=planned.Current.BoundingRectangle;
         controlName=planned.Current.Name;
         if(s.action=="click")plannedEdit=planned.Current.ControlType==ControlType.Edit;
@@ -159,6 +178,11 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
             await Drag(s,f,token);
             return;
         }
+        if(s.action=="click" && PixelClick){
+            if(s.control!=null)Resolve(s,f);
+            await ClickPoint(s,f,token);
+            return;
+        }
         var node=Resolve(s,f);
         void Recheck(){
             token.ThrowIfCancellationRequested();
@@ -184,7 +208,14 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
             if(plannedEdit){
                 node.SetFocus();
                 field=node;
-            }else ((InvokePattern)node.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            }else if(node.TryGetCurrentPattern(InvokePattern.Pattern,out var invoke))((InvokePattern)invoke).Invoke();
+            else if(node.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var select))((SelectionItemPattern)select).Select();
+            else if(node.TryGetCurrentPattern(TogglePattern.Pattern,out var toggle))((TogglePattern)toggle).Toggle();
+            else if(node.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out var expand)){
+                var menu=(ExpandCollapsePattern)expand;
+                if(menu.Current.ExpandCollapseState==ExpandCollapseState.Collapsed)menu.Expand();
+                else throw new InvalidOperationException("Menu já aberto. Confira as opções.");
+            }else throw new InvalidOperationException("O controle não aceita o clique.");
             return;
         }
         if(s.action=="type" && field!=null && Automation.Compare(node,field) && node.Current.HasKeyboardFocus &&
@@ -205,6 +236,7 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
         Guard(after);
         if(s.action=="mark")return marked?"Destaque temporário exibido":null;
         if(s.action=="drag")return before.Jpeg!=after.Jpeg?"Imagem alterada após arrasto. Confira o destino.":null;
+        if(s.action=="click" && PixelClick)return before.Jpeg!=after.Jpeg?"Imagem mudou após clique visual. Verifique o efeito.":null;
         if(planned==null)return null;
         if(s.action=="key" && s.text=="tab")return !planned.Current.HasKeyboardFocus &&
             Controls(target.Handle).Any(a=>a.Current.HasKeyboardFocus)?"Foco transferido":null;

@@ -8,7 +8,8 @@
 </PropertyGroup>
 <ItemGroup>
   <Compile Include="../../src/Aldebaran.Desktop/Core/Contracts/IApplicationContracts.cs;../../src/Aldebaran.Desktop/Core/Engine/WindowDesktop.cs;../../src/Aldebaran.Desktop/Core/Engine/AgentPointer.cs;../../src/Aldebaran.Desktop/Core/Engine/TaskEngine.cs;../../src/Aldebaran.Desktop/Core/Security/SecuritySupervisor.cs"/>
-  <Compile Include="../../src/Aldebaran.Desktop/Core/Engine/Gesture.cs;../../src/Aldebaran.Desktop/Views/PointerInput.cs"/>
+  <Compile Include="../../src/Aldebaran.Desktop/Core/Engine/Gesture.cs;../../src/Aldebaran.Desktop/Views/PointerInput.cs;../../src/Aldebaran.Desktop/Views/ControlMap.cs"/>
+  <Compile Include="../../src/Aldebaran.Desktop/Core/Engine/VoicePlanner.cs;../../src/Aldebaran.Desktop/Core/Engine/Connector.cs;../../src/Aldebaran.Desktop/Core/Engine/ChatGptClient.cs"/>
   <FrameworkReference Include="Microsoft.WindowsDesktop.App"/>
 </ItemGroup>
 </Project>

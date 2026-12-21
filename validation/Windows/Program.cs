@@ -13,6 +13,7 @@ class WindowsSmoke
         var app=new Application();
         var panel=new StackPanel{Margin=new Thickness(20)};
         var field=new TextBox{Height=42,FontSize=18};
+        System.Windows.Automation.AutomationProperties.SetName(field,"Nome da estrela");
         var button=new Button{Content="Verificar",Height=55,FontSize=18};
         var result=new TextBlock{Text="Aguardando",FontSize=25};
         var scroll=new ScrollViewer{Height=115,Content=new TextBlock{Text=string.Join("\n",Enumerable.Range(1,50)),FontSize=22}};
@@ -42,6 +43,18 @@ class WindowsSmoke
                 using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(45));
                 using var cursor=AgentPointer.Start(stop.Token);
                 await cursor.Idle("Teste",stop.Token);
+                if(Environment.GetCommandLineArgs().Contains("--pixel")){
+                    var shot=await desktop.Capture(stop.Token);
+                    var p=pad.PointToScreen(new Point(45,24));
+                    var click=new Step("click","ponto sem botão",(int)(p.X-shot.Left),(int)(p.Y-shot.Top));
+                    await desktop.Prepare(click,shot,stop.Token);
+                    if(!desktop.PixelClick)throw new Exception("Esperava alvo visual.");
+                    await desktop.Execute(click,shot,stop.Token);
+                    await Task.Delay(180);
+                    if(!down)throw new Exception("O painel não recebeu o clique.");
+                    Console.WriteLine("OK clique físico no painel sem Invoke");
+                    exit=0;return;
+                }
                 if(Environment.GetCommandLineArgs().Contains("--input")){
                     field.Focus();
                     await Task.Delay(250);
@@ -69,6 +82,22 @@ class WindowsSmoke
                     var next=await desktop.Capture(stop.Token);
                     if(!dragged || await desktop.Verify(drag,after,next,stop.Token)==null)throw new Exception("Arrasto sem efeito");
                     Console.WriteLine("OK arrasto dentro do painel isolado");
+                    exit=0;return;
+                }
+                if(Environment.GetCommandLineArgs().Contains("--model")){
+                    using var http=new HttpClient();
+                    stop.CancelAfter(TimeSpan.FromSeconds(130));
+                    var model=new TestVision(new Connector(http),desktop,target);
+                    var real=new TaskEngine(model,desktop,(step,frame)=>Task.FromResult(
+                        step.action=="click" && !desktop.PixelClick && step.control!=null && clicks==0 &&
+                            (desktop.FocusOnly?field.Text=="":field.Text=="Orion") ||
+                        step.action=="type" && field.IsKeyboardFocused && step.text=="Orion"),Console.WriteLine);
+                    var answer=await real.Run(new Config(Provider.All.First(x=>x.ChatGPT),"padrão","",true,true,true,true),
+                        "Selecione o campo Nome da estrela, digite Orion e clique em Verificar. Use os controles numerados. Leia o resultado final.",stop.Token);
+                    Console.WriteLine(answer);
+                    if(clicks!=1 || field.Text!="Orion" || result.Text!="Confirmado Orion" || !answer.Contains("Orion"))
+                        throw new Exception("Ciclo visual incompleto.");
+                    Console.WriteLine("OK ChatGPT recebeu apenas a janela sintética e completou a tarefa");
                     exit=0;return;
                 }
                 var plan=new Planner(field,button);
@@ -120,6 +149,18 @@ class WindowsSmoke
         var ok=SetForegroundWindow(h);
         AttachThreadInput(mine,other,false);
         return ok;
+    }
+
+    class TestVision(Connector connector,WindowDesktop desktop,Target target):IAIConnector{
+        public async Task<Step> Plan(Config c,string prompt,Frame? frame,CancellationToken token){
+            if(target.Pid!=Environment.ProcessId || GetForegroundWindow()!=target.Handle || frame==null)
+                throw new Exception("Janela de ensaio sem foco");
+            var map=desktop.Map=await Task.Run(()=>ControlMap.Read(target,frame,token),token);
+            var response=await connector.Plan(c,prompt+ControlMap.Guidance+map.Describe(),frame,token);
+            if(GetForegroundWindow()!=target.Handle)throw new Exception("Interrupção");
+            Console.WriteLine(response.action+" #"+response.control);
+            return map.Bind(response,frame);
+        }
     }
 
     class Planner(TextBox field,Button button):IAIConnector

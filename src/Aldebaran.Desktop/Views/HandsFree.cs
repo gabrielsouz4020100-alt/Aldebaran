@@ -19,7 +19,8 @@ public sealed partial class MainWindow
     {
         Via.Text="Navegador · Windows";Via.Visibility=Visibility.Visible;
         RefreshFocus();
-        var browser=Navigation.CurrentBrowser(current);
+        var context=current;
+        var browser=await Task.Run(()=>Navigation.CurrentBrowser(context),token);
         if(search!=null){
             dialog=new Microsoft.UI.Xaml.Controls.ContentDialog{
                 XamlRoot=Root.XamlRoot,Title="Pesquisar no Google?",
@@ -71,8 +72,14 @@ public sealed partial class MainWindow
             try{return await Task.Run(()=>Navigation.SelectBrowserTab(title,deadline.Token),deadline.Token).WaitAsync(deadline.Token);}
             catch(OperationCanceledException) when(!token.IsCancellationRequested){return "Não consegui localizar a aba a tempo.";}
         }
-        if(LocalButton.Parse(speech) is {} button)
-            return await ButtonRequest(button.Label,button.Click,token);
+        if(LocalButton.Fill(speech) is {} fill){
+            var filled=await ButtonRequest(fill.Label,true,token,fill.Text);
+            if(filled!=null)return filled;
+        }
+        if(LocalButton.Parse(speech) is {} button){
+            var localButton=await ButtonRequest(button.Label,button.Click,token);
+            if(localButton!=null)return localButton;
+        }
         if(words=="abra claude code"){
             if(!File.Exists(AppCommands.ClaudePath))return "Não encontrei o Claude Code em .local\\bin.";
             token.ThrowIfCancellationRequested();
@@ -116,16 +123,22 @@ public sealed partial class MainWindow
             Via.Visibility=Visibility.Visible;
             return await OpenApp(name,token);
         }
-        if(VoicePlanner.Visual(speech)){
+        async Task<string> WorkOnScreen(){
             if(config.Provider.Remote && voiceGate?.SharingPaused==true)
                 return "Visão pausada para envio. Diga “Aldebaran, retomar compartilhamento” para voltar a receber pedidos.";
             if(!Follow.IsOn)return "Visão pausada. Diga “ativar visão”.";
             RefreshFocus();
             if(current==null)return "Traga a janela desejada para a frente e repita.";
-            bool type=Regex.IsMatch(words,@"\b(digite|preencha|escreva|tecle|tecla|tab)\b");
-            bool click=type || Regex.IsMatch(words,@"\b(clique|clica|toque|pressione|selecione|role|rolar|desca|suba|arraste|arrastar)\b");
+            if(Regex.IsMatch(words,@"\b(nao|nunca|cancele|cancelar|evite)\b"))
+                return "Pausada · reformule o pedido sem negação para eu agir.";
+            bool type=Regex.IsMatch(words,@"\b(digite|digita|digitar|preencha|preenche|escreva|escreve|tecle|tecla|tab)\b");
+            bool click=type || Regex.IsMatch(words,@"\b(clique|clica|clicar|aperte|toque|pressione|selecione|escolha|acesse|entre|role|rolar|desca|suba|arraste|arrastar)\b");
             return await Inspect(current,speech,config with{Screen=true,Mouse=click,Keyboard=type},token);
         }
+        if(VoicePlanner.Visual(speech) || LocalButton.Parse(speech)!=null ||
+            Regex.IsMatch(words,@"^(?:encontre|localize|verifique|escolha|identifique|confira|descreva)\b"))
+            return await WorkOnScreen();
+        var priorForeground=Navigation.Foreground;
         Status.Text= "Consultando · "+config.Provider.Name;
         var connector=new Connector(Http);
         Step step;
@@ -140,6 +153,10 @@ public sealed partial class MainWindow
         Via.Text="Via "+(connector.Route??config.Provider.Name);
         Via.Visibility=Visibility.Visible;
         if(step.action=="answer") return step.message;
+        if(step.action=="inspect"){
+            if(priorForeground!=Navigation.Foreground)return "Pausada · o foco mudou durante o pedido.";
+            return await WorkOnScreen();
+        }
         Status.Text="Executando · "+step.text;
         if(step.action is "navigate" or "window" or "open"){
             var local=step.action=="open"?"abra "+step.text:step.text!;
@@ -164,7 +181,7 @@ public sealed partial class MainWindow
             callWorker.StandardInput.WriteLine(muted?"resume":"mute");
             CallState.Text=muted?"Retomando…":"Pausando microfone…";
             muted=!muted;
-            if(muted){voiceGate?.ResetChoice();visionRequest?.Cancel();ResetVision();}
+            if(muted){voiceGate?.ResetChoice();live?.Interrupt();visionRequest?.Cancel();dialog?.Hide();ResetVision();}
         }catch(IOException){StopNow();}
     }
     void InterruptTurn(object sender,RoutedEventArgs e)
@@ -195,20 +212,29 @@ public sealed partial class MainWindow
                 return reply;
             }
         }
+        nint destination=0;
         var replies=new List<string>();
         foreach(var clause in Conversation.Split(speech)){
             token.ThrowIfCancellationRequested();
             var request=memory.Resolve(clause);
             if(LocalButton.Parse(request)!=null && replies.Count>0 && replies[^1].StartsWith("Aba selecionada"))
                 await Task.Delay(120,token);
+            if(destination!=0 && Navigation.Foreground!=destination){
+                replies.Add("Pausada · a janela escolhida perdeu o foco.");
+                break;
+            }
             var result=await VoiceTurn(request,cfg,token,memory.Context);
             token.ThrowIfCancellationRequested();
-            if(result.StartsWith("Aba selecionada") || result.StartsWith("Janela selecionada"))
+            destination=0;
+            if(result.StartsWith("Aba selecionada") || result.StartsWith("Janela selecionada") ||
+                result.StartsWith("Retomei ") || result.StartsWith("Abri ")){
+                destination=Navigation.Foreground;
                 ProgressJob("Conferido · "+result);
+            }
             memory.Remember(request,result);
             replies.Add(result);
             if(live!=null)LiveResult.Text=string.Join("\n",replies);
-            if(result.EndsWith('?') || Regex.IsMatch(result,@"^(Pausada|Não |Encontrei |Clique cancelado|A janela |Ative a visão|Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
+            if(result.StartsWith("Solicitei") || result.EndsWith('?') || Regex.IsMatch(result,@"^(Pausada|Não |Encontrei |Clique cancelado|A janela |Ative a visão|Ação |Interrompido|Visão pausada|O modelo demorou|Traga a janela)"))break;
         }
         return string.Join("\n",replies);
     }

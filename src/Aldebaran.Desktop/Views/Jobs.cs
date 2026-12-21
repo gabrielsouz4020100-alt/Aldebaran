@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         activeJob=job;UpdateJobs(job);SaveJobs();
         try{
             var answer=await run();
-            job.State=answer.StartsWith("Pausada") || answer.StartsWith("Interrompido") || answer.StartsWith("Não ") ||
+            job.State=answer.Contains("\nPausada") || answer.Contains("\nNão ") || answer.Contains("\nInterrompido") || answer.StartsWith("Pausada") || answer.StartsWith("Interrompido") || answer.StartsWith("Não ") ||
                 answer.StartsWith("Encontrei várias") || answer.StartsWith("Clique cancelado") || answer.EndsWith('?')?
                 "Pausada":job.Progress.StartsWith("Conferido") || job.Progress.StartsWith("Verificado") && !job.Progress.Contains("Imagem")?"Concluída":"Respondida";
             return answer;

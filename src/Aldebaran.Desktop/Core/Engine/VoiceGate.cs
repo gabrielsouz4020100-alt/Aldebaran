@@ -42,8 +42,10 @@ public sealed class VoiceGate
         }
         if(Regex.IsMatch(words,@"^(?:ta )?(?:abre|abra|abrir) (?:o )?(?:navegador )?(?:brev|breve|brive|bravi)$"))
             return ("abra brave","Entendi o aplicativo Brave.");
+        if(Regex.IsMatch(words,@"^(?:flick|fique|click|cliquei) (?:no|na|em) (?:campo|botao|link|menu)\b"))
+            return (null,"Não confirmei o verbo. Diga “clique” e o nome do controle.");
         if(!addressed && VoicePlanner.Visual(speech) && !Regex.IsMatch(words,
-            @"\b(tela|janela|visor|botao|aba|icone|pagina|print|imagem|interface|campo|menu|visivel|ve|vejo|enxerga|leia|resuma|selecione|pressione|toque|clique|clica|digite|preencha|tecle|marque|destaque|circule|aponte|arraste|desenhe|abra|abre|abrir|role|calcule|mude|troque|volte|aberto|aberta|minimize|maximize|restaure|cancela|cancele|cancelar|agora|isso vezes)\b")
+            @"\b(tela|janela|visor|botao|aba|icone|pagina|print|imagem|interface|campo|menu|visivel|ve|vejo|enxerga|leia|resuma|selecione|pressione|toque|clique|clica|clicar|aperte|digite|digita|digitar|escreva|escreve|preencha|preenche|tecle|marque|destaque|circule|aponte|arraste|desenhe|abra|abre|abrir|role|calcule|mude|troque|volte|aberto|aberta|minimize|maximize|restaure|cancela|cancele|cancelar|agora|isso vezes)\b")
             && !Conversation.Interrupt(words) && Conversation.Correct(speech)==speech)
             return (null,"Se o pedido for para mim, diga “Aldebaran” antes da frase.");
         return (speech,"");
