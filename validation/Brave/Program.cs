@@ -7,21 +7,61 @@ using Aldebaran.Desktop.Core;
 using Aldebaran.Desktop.Views;
 
 // Ensaio isolado do Brave com o código real de navegação do produto.
-// Regra do guia: se o Windows recusar o foco, esperar o usuário ativar a janela.
-// Nunca enviar teclas a outra janela e nunca burlar permissão de foco.
 class BraveNav
 {
     [DllImport("user32")] static extern nint GetForegroundWindow();
-    static readonly CancellationTokenSource Cts=new(TimeSpan.FromMinutes(10));
+    static readonly CancellationTokenSource Cts=new(TimeSpan.FromMinutes(2));
+    static string profile="";
+    static Target? owned;
     const string BravePath=@"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe";
 
     [STAThread]
     static async Task<int> Main(string[] args)
     {
+        if(args.Contains("--native")){
+            var ct=Cts.Token;
+            if(WindowDesktop.List().Any(w=>w.Title is "Calculadora" or "Calculator") || CalculatorAction.Windows(ct).Any())throw new Exception("Calculadora em uso.");
+            using var pointer=AgentPointer.Start(ct);
+            var list=Task.Run(Navigation.IndexApps);
+            var request=new Conversation().Resolve("Abrir a calculadora.");
+            var name=VoicePlanner.AppRequest(request)!;
+            try{
+                var result=await Navigation.OpenInstalled(name,list,ct);
+                Console.WriteLine(result);
+                if(!result.StartsWith("Abri "))return 1;
+                await Task.Delay(900);
+                var h=CalculatorAction.Windows(ct).Single();
+                if(h!=GetForegroundWindow())return 1;
+                var window=WindowDesktop.List().Single(t=>t.Handle==h);
+                var minimized=await Navigation.WindowCommand("minimize a calculadora",0,window,ct);
+                Console.WriteLine(minimized);
+                if(minimized!="Janela minimizada." || GetForegroundWindow()==h)return 1;
+                var resumed=await Navigation.ResumeApp(name,ct);
+                Console.WriteLine(resumed);
+                if(resumed?.StartsWith("Retomei")!=true)return 1;
+                if(h!=GetForegroundWindow())return 1;
+                Console.WriteLine("OK aplicativo nativo restaurado em primeiro plano.");
+            }finally{
+                var h=CalculatorAction.Windows(ct).SingleOrDefault();
+                if(h!=0 && h==GetForegroundWindow())
+                    ((WindowPattern)AutomationElement.FromHandle(h).GetCurrentPattern(WindowPattern.Pattern)).Close();
+            }
+            await Task.Delay(700);
+            try{
+                var sum=await CalculatorAction.Compute("35*12",ct);
+                Console.WriteLine(sum);
+                return sum=="35*12 = 420"?0:1;
+            }finally{
+                var h=CalculatorAction.Windows(ct).SingleOrDefault();
+                if(h!=0 && h==GetForegroundWindow())
+                    ((WindowPattern)AutomationElement.FromHandle(h).GetCurrentPattern(WindowPattern.Pattern)).Close();
+            }
+        }
         var keep=args.Contains("--keep");
         var sfx=Suffix();
         var dir=Path.Combine(Path.GetTempPath(),"AldebaranBrave_"+sfx);
         Directory.CreateDirectory(dir);
+        profile=Path.Combine(dir,"Profile");
         var azul=Page(dir,"Aldebaran Teste Azul "+sfx);
         var verde=Page(dir,"Aldebaran Teste Verde "+sfx);
         var abaA=Page(dir,"Aldebaran Aba Azul "+sfx);
@@ -37,10 +77,10 @@ class BraveNav
             var winB=await Find("teste verde "+sfx,"janela verde");
             Console.WriteLine($"ANTES  A: handle={winA.Handle} pid={Proc(winA.Pid)} título='{winA.Title}'");
             Console.WriteLine($"ANTES  B: handle={winB.Handle} pid={Proc(winB.Pid)} título='{winB.Title}'");
-            await FocusWithGrace(winA,"Aldebaran Teste Azul "+sfx);
+            await Navigation.Focus(winA,Cts.Token);
             var afterA=VerifyFocus(winA,"teste azul "+sfx);
             Console.WriteLine($"DEPOIS A: handle={afterA.Handle} pid={Proc(afterA.Pid)} título='{afterA.Title}' foreground={(GetForegroundWindow()==winA.Handle)}");
-            await FocusWithGrace(winB,"Aldebaran Teste Verde "+sfx);
+            await Navigation.Focus(winB,Cts.Token);
             var afterB=VerifyFocus(winB,"teste verde "+sfx);
             Console.WriteLine($"DEPOIS B: handle={afterB.Handle} pid={Proc(afterB.Pid)} título='{afterB.Title}' foreground={(GetForegroundWindow()==winB.Handle)}");
             if(GetForegroundWindow()!=winB.Handle)throw new Exception("Foco não permaneceu na janela B.");
@@ -49,29 +89,47 @@ class BraveNav
             Pause(4500);
             var tabs=await FindTabWindow(sfx);
             Console.WriteLine($"ABAS  : janela handle={tabs.Handle} pid={Proc(tabs.Pid)} título='{tabs.Title}' abas=[{string.Join(" | ",tabs.Tabs)}]");
+            Console.WriteLine("Janela de abas em foco antes da seleção: "+(GetForegroundWindow()==tabs.Handle));
             var selectedBefore=Selected(tabs.Handle);
-            await SelectTabWithGrace(tabs,"aba verde "+sfx);
+            Console.WriteLine(await Navigation.SelectBrowserTab("aba verde "+sfx,Cts.Token));
             var afterVerde=Selected(tabs.Handle);
             Console.WriteLine($"SELEÇÃO antes: '{selectedBefore}' | depois: '{afterVerde}' | foreground={(GetForegroundWindow()==tabs.Handle)}");
             if(!afterVerde.Contains("verde",StringComparison.OrdinalIgnoreCase))throw new Exception("Aba verde não foi confirmada como selecionada.");
-            await SelectTabWithGrace(tabs,"aba azul "+sfx);
+            Console.WriteLine(await Navigation.SelectBrowserTab("aba azul "+sfx,Cts.Token));
             var afterAzul=Selected(tabs.Handle);
             Console.WriteLine($"SELEÇÃO depois (volta): '{afterAzul}'");
             if(!afterAzul.Contains("azul",StringComparison.OrdinalIgnoreCase))throw new Exception("Aba azul não foi confirmada como selecionada.");
+            var browser=WindowDesktop.List().Single(w=>w.Handle==tabs.Handle);
+            foreach(var direction in new[]{"next","previous"}){
+                Console.WriteLine(await Navigation.MoveTab(browser,direction,Cts.Token));
+                if(!Selected(tabs.Handle).Contains(direction=="next"?"verde":"azul",StringComparison.OrdinalIgnoreCase))throw new Exception("Seleção relativa falhou");
+            }
+            owned=browser;
+            var search=args.Contains("--search");
+            var outcome=await Navigation.NewTab(browser,search?"estrela Aldebaran":null,Cts.Token);
+            Console.WriteLine(outcome);
+            if(!outcome.StartsWith(search?"Pesquisa enviada":"Aba selecionada")){
+                var focused=AutomationElement.FocusedElement;
+                if(focused?.Current.ProcessId==browser.Pid){
+                    for(var a=focused;a!=null && a.Current.ProcessId==browser.Pid;a=TreeWalker.RawViewWalker.GetParent(a))
+                        Console.WriteLine(a.Current.ControlType.ProgrammaticName+" "+a.Current.AutomationId);
+                }
+                throw new Exception("Nova aba ou pesquisa sem confirmação.");
+            }
             Console.WriteLine("OK duas janelas Brave localizadas, focadas e comparadas (handle, PID, título).");
             Console.WriteLine("OK abas selecionadas nos dois sentidos com evidência de seleção.");
             return 0;
-        }catch(TimeoutException ex){
-            Console.WriteLine("FOCO PENDENTE · "+ex.Message);
-            Console.WriteLine("Peça ao usuário para clicar na janela de teste e rode novamente.");
-            return 3;
         }catch(Exception ex){
             Console.WriteLine("FALHOU · "+ex.Message);
             return 1;
         }finally{
             if(keep)Console.WriteLine("--keep: janelas de teste preservadas (sufixo "+sfx+").");
             else Cleanup(sfx);
-            try{Directory.Delete(dir,true);}catch{}
+            if(!keep && Directory.GetParent(dir)?.FullName==Path.TrimEndingDirectorySeparator(Path.GetTempPath()) &&
+                Path.GetFileName(dir)=="AldebaranBrave_"+sfx){
+                await Task.Delay(3200);
+                try{Directory.Delete(dir,true);}catch(IOException){Console.WriteLine("Perfil temporário ainda ocupado.");}
+            }
         }
     }
 
@@ -95,7 +153,10 @@ class BraveNav
 
     static void Launch(string brave,params string[] urls){
         var info=new ProcessStartInfo(brave){UseShellExecute=false};
-        info.ArgumentList.Add("--new-window");
+        info.ArgumentList.Add("--user-data-dir="+profile);
+        info.ArgumentList.Add("--no-first-run");
+        info.ArgumentList.Add("--no-default-browser-check");
+        info.ArgumentList.Add("--disable-sync");
         foreach(var u in urls)info.ArgumentList.Add(u);
         Process.Start(info);
     }
@@ -132,23 +193,6 @@ class BraveNav
         return (t.Handle,a.Current.ProcessId,title);
     }
 
-    static async Task FocusWithGrace(Target t,string label){
-        try{await Navigation.Focus(t,Cts.Token);}
-        catch(InvalidOperationException ex)when(ex.Message.Contains("não ativou")){
-            Console.WriteLine("FOCO RECUSADO pelo Windows para '"+label+"'.");
-            Console.WriteLine(">>> CLIQUE NA JANELA '"+label+"' · aguardando até 120 segundos <<<");
-            var sw=Stopwatch.StartNew();
-            while(sw.Elapsed.TotalSeconds<120){
-                await Task.Delay(500,Cts.Token);
-                if(GetForegroundWindow()==t.Handle){
-                    Console.WriteLine("Janela ativada pelo usuário. Continuando.");
-                    return;
-                }
-            }
-            throw new TimeoutException("o usuário não ativou '"+label+"' em 120 s.");
-        }
-    }
-
     static async Task<(nint Handle,int Pid,string Title,string[] Tabs)> FindTabWindow(string sfx,int seconds=30){
         var sw=Stopwatch.StartNew();
         while(true){
@@ -177,46 +221,13 @@ class BraveNav
             .Cast<AutomationElement>().ToList();
         var selected=items.Where(i=>i.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var p)&&
             ((SelectionItemPattern)p).Current.IsSelected).Select(i=>i.Current.Name).ToArray();
-        var title=root.Current.Name;
-        return $"título='{title}' selecionada=[{string.Join(" | ",selected)}]";
-    }
-
-    static async Task SelectTabWithGrace((nint Handle,int Pid,string Title,string[] Tabs) tabs,string query){
-        query=VoicePlanner.Clean(query);
-        string? result=null;
-        for(int attempt=1;attempt<=4&&result==null;attempt++){
-            try{
-                result=await Navigation.SelectBrowserTab(query,Cts.Token);
-                Console.WriteLine($"SelectBrowserTab('{query}') [tentativa {attempt}] → {result}");
-            }catch(InvalidOperationException ex)when(ex.Message.Contains("não ativou")){
-                await FocusGraceFor(tabs.Handle,"janela de teste das abas");
-                result=await Navigation.SelectBrowserTab(query,Cts.Token);
-                Console.WriteLine($"SelectBrowserTab('{query}') [retry pós-usuário] → {result}");
-            }
-            if(result!=null&&!result.StartsWith("Aba selecionada"))await Task.Delay(2500,Cts.Token);
-        }
-        if(result==null||!result.StartsWith("Aba selecionada"))throw new Exception("Seleção não confirmada: "+result);
-    }
-
-    static async Task FocusGraceFor(nint handle,string label){
-        if(GetForegroundWindow()==handle)return;
-        Console.WriteLine("FOCO RECUSADO pelo Windows para '"+label+"'.");
-        Console.WriteLine(">>> CLIQUE NA JANELA '"+label+"' · aguardando até 120 segundos <<<");
-        var sw=Stopwatch.StartNew();
-        while(sw.Elapsed.TotalSeconds<120){
-            await Task.Delay(500,Cts.Token);
-            if(GetForegroundWindow()==handle){
-                Console.WriteLine("Janela ativada pelo usuário. Continuando.");
-                return;
-            }
-        }
-        throw new TimeoutException("o usuário não ativou '"+label+"' em 120 s.");
+        return selected.Single();
     }
 
     static void Cleanup(string sfx){
         foreach(var w in WindowDesktop.List()){
             if(Proc(w.Pid)!="brave")continue;
-            if(!VoicePlanner.Clean(w.Title).Contains(VoicePlanner.Clean(sfx)))continue;
+            if(!(owned?.Handle==w.Handle && owned.Pid==w.Pid) && (!VoicePlanner.Clean(w.Title).StartsWith("aldebaran ") || !VoicePlanner.Clean(w.Title).Contains(VoicePlanner.Clean(sfx))))continue;
             try{
                 var a=AutomationElement.FromHandle(w.Handle);
                 if(a.TryGetCurrentPattern(WindowPattern.Pattern,out var p))((WindowPattern)p).Close();

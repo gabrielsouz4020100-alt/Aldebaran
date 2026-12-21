@@ -12,8 +12,27 @@ public static class BrowserTab
         return m.Groups[1].Value;
     }
 
+    public static string? Relative(string speech)
+    {
+        var words=Conversation.ControlWords(VoicePlanner.Clean(speech));
+        var m=Regex.Match(words,@"^(?:(?:mude|muda|troque|troca|va|vai|volte|volta|ir) (?:para|pra) (?:a )?|abra |abre |abrir |crie |criar )?(?:uma |a )?(?:(proxima|anterior|nova|seguinte) (?:aba|guia)|(?:aba|guia) (proxima|anterior|nova|seguinte))$");
+        if(!m.Success)return null;
+        return (m.Groups[1].Value+m.Groups[2].Value) switch{"anterior"=>"previous","nova"=>"new",_=>"next"};
+    }
+
+    public static string? Search(string speech)
+    {
+        var m=Regex.Match(speech.Trim(),@"^(?:por favor[ ,]+)?(?:pesquisa|pesquisar|pesquise|busque|busca|buscar|procure)(?: (?:no|na) (?:meu )?(?:navegador|internet|google|web))?(?: por| sobre)? (.+?)(?: (?:no|na) (?:meu )?(?:navegador|internet|google|web))?[.!]?$",RegexOptions.IgnoreCase);
+        string q=m.Groups[1].Value.Trim();
+        if(q.Length is <2 or >200 || q.Any(char.IsControl) ||
+            Regex.IsMatch(VoicePlanner.Clean(q),@"\b(nao|nunca|senha|token|chave privada|cartao|cpf|nesta pagina|nesse site|neste site|na tela|na pagina|no computador|nos arquivos|na pasta|em meus arquivos|aqui|no youtube|no brave|no chrome|no edge|depois|em seguida)\b"))return null;
+        return q;
+    }
+
     public static int Unique(string query,IEnumerable<string> titles)
     {
+        query=VoicePlanner.Clean(query);
+        if(query.Length==0)return -1;
         var matches=titles.Select((t,i)=>(name:VoicePlanner.Clean(t),i))
             .Where(t=>(" "+t.name+" ").Contains(" "+query+" ")).ToList();
         return matches.Count switch {0=>-1,1=>matches[0].i,_=>-2};

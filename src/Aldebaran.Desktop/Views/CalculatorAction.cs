@@ -12,7 +12,7 @@ internal static class CalculatorAction
     [DllImport("user32")] static extern nint GetForegroundWindow();
     static AutomationElement? Find(AutomationElement parent,string id) =>
         parent.FindFirst(TreeScope.Descendants,new PropertyCondition(AutomationElement.AutomationIdProperty,id));
-    static bool IsCalculator(AutomationElement display)
+    internal static bool IsCalculator(AutomationElement display)
     {
         using var p=Process.GetProcessById(display.Current.ProcessId);
         return p.ProcessName is "CalculatorApp" or "Calculator" or "CalculatorApp.Windows";

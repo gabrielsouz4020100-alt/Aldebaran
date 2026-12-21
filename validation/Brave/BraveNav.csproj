@@ -10,7 +10,7 @@
   <Compile Include="../../src/Aldebaran.Desktop/Core/Contracts/IApplicationContracts.cs;../../src/Aldebaran.Desktop/Core/Engine/WindowDesktop.cs;../../src/Aldebaran.Desktop/Core/Engine/AgentPointer.cs;../../src/Aldebaran.Desktop/Core/Engine/TaskEngine.cs;../../src/Aldebaran.Desktop/Core/Security/SecuritySupervisor.cs"/>
   <Compile Include="../../src/Aldebaran.Desktop/Core/Engine/Gesture.cs;../../src/Aldebaran.Desktop/Views/PointerInput.cs"/>
   <Compile Include="../../src/Aldebaran.Desktop/Core/Engine/VoicePlanner.cs;../../src/Aldebaran.Desktop/Core/Engine/WindowIntent.cs;../../src/Aldebaran.Desktop/Core/Engine/BrowserTab.cs;../../src/Aldebaran.Desktop/Core/Engine/AppCommands.cs;../../src/Aldebaran.Desktop/Core/Engine/LocalButton.cs;../../src/Aldebaran.Desktop/Core/Engine/CallSession.cs"/>
-  <Compile Include="../../src/Aldebaran.Desktop/Views/Navigation.cs"/>
+  <Compile Include="../../src/Aldebaran.Desktop/Views/Navigation.cs;../../src/Aldebaran.Desktop/Views/BrowserActions.cs;../../src/Aldebaran.Desktop/Views/Installed.cs;../../src/Aldebaran.Desktop/Views/CalculatorAction.cs"/>
   <FrameworkReference Include="Microsoft.WindowsDesktop.App"/>
 </ItemGroup>
 </Project>

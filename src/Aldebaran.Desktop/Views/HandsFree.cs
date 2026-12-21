@@ -8,37 +8,49 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
-    readonly Task<List<(string Id,string Name)>> installed=Task.Run(IndexApps);
-    static List<(string Id,string Name)> IndexApps()
+    readonly Task<List<(string Id,string Name)>> installed=Task.Run(Navigation.IndexApps);
+    async Task<string> OpenApp(string name,CancellationToken token)
     {
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
-        dynamic folder=shell.NameSpace("shell:AppsFolder");
-        var matches=new List<(string Id,string Name)>();
-        foreach(dynamic item in folder.Items()){
-            string title=item.Name;
-            if(string.IsNullOrWhiteSpace(title))continue;
-            var requested=VoicePlanner.Clean(title);
-            string id=item.Path;
-            if(Regex.IsMatch(id,@"\A[A-Za-z0-9][A-Za-z0-9._-]*(?:![a-zA-Z0-9._-]+)?\z") &&
-                !Regex.IsMatch(requested,@"\b(terminal|powershell|prompt|instalador|configuracoes|desinstalar|uninstall|cmd|console|script|administrador|remover|setup|install|regedit|executar)\b"))
-                matches.Add((id,title));
-        }
-        return matches;
+        return await Task.Run(async ()=>await Navigation.ResumeApp(name,token)
+            ?? await Navigation.OpenInstalled(name,installed,token),token);
     }
-    async Task<string> OpenInstalled(string name,CancellationToken token)
+
+    async Task<string> BrowserAction(string? direction,string? search,CancellationToken token)
     {
-        var requested=VoicePlanner.Clean(name);
-        var apps=await installed.WaitAsync(token);
-        var matches=apps.Where(a=>VoicePlanner.Clean(a.Name)==requested).ToList();
-        if(matches.Count!=1){
-            var options=apps.Where(a=>VoicePlanner.Clean(a.Name).Contains(requested)).Select(a=>a.Name).Distinct().Take(3).ToArray();
-            throw new InvalidOperationException(options.Length==0?"Não reconheci esse aplicativo. Repita o nome ou diga ‘listar aplicativos’.":"Qual você quis dizer? "+string.Join(", ",options));
+        Via.Text="Navegador · Windows";Via.Visibility=Visibility.Visible;
+        RefreshFocus();
+        var browser=Navigation.CurrentBrowser(current);
+        if(search!=null){
+            dialog=new Microsoft.UI.Xaml.Controls.ContentDialog{
+                XamlRoot=Root.XamlRoot,Title="Pesquisar no Google?",
+                Content="Em uma nova aba de "+(browser?.Title??"seu navegador padrão")+":\n"+search,
+                PrimaryButtonText="Pesquisar",CloseButtonText="Cancelar",
+                DefaultButton=Microsoft.UI.Xaml.Controls.ContentDialogButton.Close};
+            Activate();
+            using var dismiss=token.Register(()=>DispatcherQueue.TryEnqueue(()=>dialog?.Hide()));
+            try{
+                if(await dialog.ShowAsync()!=Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
+                    return "Interrompido. Pesquisa cancelada.";
+            }finally{dialog=null;}
         }
-        var entry=matches[0];
-        token.ThrowIfCancellationRequested();
-        using var launch=Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
-            UseShellExecute=false,ArgumentList={@"shell:AppsFolder\"+entry.Id}});
-        return "Solicitei a abertura de "+entry.Name+".";
+        if(browser==null){
+            if(direction is "previous" or "next")return "Não encontrei navegador aberto.";
+            var name=VoicePlanner.AppRequest(NewConversation().Resolve("abra o navegador"));
+            if(name==null)return "Não identifiquei o navegador padrão.";
+            var result=await OpenApp(name,token);
+            if(!result.StartsWith("Abri ") && !result.StartsWith("Retomei "))return result;
+            browser=Navigation.CurrentBrowser(null);
+            if(browser==null || browser.Handle!=Navigation.Foreground)return "Pausada · não confirmei o navegador.";
+            if(search==null)return result;
+        }
+        var own=WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if(search!=null && Navigation.Foreground!=own && Navigation.Foreground!=browser.Handle)
+            return "Pausada · o foco mudou.";
+        return await Task.Run(async ()=>{
+            await Navigation.Focus(browser,token);
+            return direction is "previous" or "next"?await Navigation.MoveTab(browser,direction,token)
+                :await Navigation.NewTab(browser,search,token);
+        },token);
     }
 
     async Task<string> VoiceTurn(string speech,Config config,CancellationToken token,string context="")
@@ -50,6 +62,8 @@ public sealed partial class MainWindow
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
         }
+        if(BrowserTab.Relative(speech) is string move)return await BrowserAction(move,null,token);
+        if(BrowserTab.Search(speech) is string search)return await BrowserAction(null,search,token);
         if(BrowserTab.Request(speech) is string title){
             Via.Text="Abas locais · Windows";Via.Visibility=Visibility.Visible;
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -100,14 +114,7 @@ public sealed partial class MainWindow
             Status.Text="Buscando "+name+" nos aplicativos do Windows…";
             Via.Text="Via Windows · comando local";
             Via.Visibility=Visibility.Visible;
-            var resumed=await Task.Run(()=>Navigation.ResumeApp(name,token),token);
-            if(resumed!=null)return resumed;
-            var before=Navigation.Foreground;
-            var result=await Task.Run(()=>OpenInstalled(name,token),token);
-            for(int i=0;i<15 && Navigation.Foreground==before;i++)
-                await Task.Delay(40,token);
-            await Task.Run(()=>Navigation.PointToActive(token),token);
-            return result;
+            return await OpenApp(name,token);
         }
         if(VoicePlanner.Visual(speech)){
             if(config.Provider.Remote && voiceGate?.SharingPaused==true)
@@ -139,7 +146,7 @@ public sealed partial class MainWindow
             var result=await Task.Run(async ()=>await Navigation.WindowCommand(local,handle,previous,token)
                 ?? await Navigation.Try(local,token),token);
             if(result!=null)return result;
-            if(step.action=="open")return await Task.Run(()=>OpenInstalled(step.text!,token),token);
+            if(step.action=="open")return await OpenApp(step.text!,token);
             throw new InvalidDataException("Não encontrei a janela ou o controle pedido.");
         }
         if(step.action!="calculator")throw new InvalidDataException("Ação não reconhecida.");

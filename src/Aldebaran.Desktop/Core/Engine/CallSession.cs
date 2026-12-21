@@ -105,7 +105,7 @@ public sealed class Conversation(string? defaultBrowser=null)
     public static string[] Split(string speech)
     {
         if(Regex.IsMatch(VoicePlanner.Clean(speech),@"\b(nao|nunca|evite|sem abrir|digite|escreva|preencha)\b"))return [speech];
-        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|troque|va|vá|leia|resuma|clique|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
+        var steps=Regex.Split(speech.Trim(),@"\s+(?:(?:e\s+)?(?:depois|então|em seguida)[,:]?\s+|e\s+(?=(?:minimize|minimiza|maximize|maximiza|restaure|abra|abre|mostre|role|volte|mude|troque|va|vá|leia|resuma|clique|clica|pesquise|pesquisa|busque|procure|calcule|multiplique|divida)\b))",RegexOptions.IgnoreCase)
             .Where(x=>!string.IsNullOrWhiteSpace(x)).ToArray();
         if(steps.Length is 0 or >4)throw new InvalidDataException("Peça até quatro ações de cada vez.");
         // CalculatorAction opens its own protected window.
@@ -128,6 +128,8 @@ public sealed class Conversation(string? defaultBrowser=null)
         q=Regex.Replace(q,@"(?: (?:pra mim|para mim|por favor|por gentileza))+$","");
         // Only strip conversational fillers before a complete opening request.
         q=Regex.Replace(q,@"^(?:(?:ta |tudo bem |agora |abora |vamos fazer o seguinte |bora fazer o seguinte |faz o seguinte |entao |beleza |bom )+)(?=(?:abra|abre|abro|abrir) )","");
+        if(BrowserTab.Relative(q)!=null)return q;
+        if(BrowserTab.Search(speech)!=null)return speech;
         if(WindowIntent.ChatGptBrowser(q))return "mude para chatgpt brave";
         if(choosingApp && AppCommands.Exact(q) is string chosen)return "abra "+chosen;
         if(q=="brave")return "mude para brave";
@@ -211,7 +213,7 @@ public sealed class Conversation(string? defaultBrowser=null)
         if(VoicePlanner.Clean(request) is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados")
             appListUntil=Environment.TickCount64+20000;
         var app=VoicePlanner.AppRequest(request);
-        if(app!=null && (response.StartsWith("Solicitei") || response.StartsWith("Retomei")))lastApp=app;
+        if(app!=null && (response.StartsWith("Solicitei") || response.StartsWith("Retomei") || response.StartsWith("Abri ")))lastApp=app;
         var result=Regex.Match(response,@"^\d+[-+*/]\d+ = (\d{1,12})$");
         if(result.Success){LastResult=result.Groups[1].Value;lastApp="calculadora";}
         else if(Regex.IsMatch(response,@"^\d+[-+*/]\d+ = "))LastResult=null;

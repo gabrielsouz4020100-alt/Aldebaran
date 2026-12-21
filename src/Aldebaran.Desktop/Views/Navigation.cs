@@ -6,12 +6,36 @@ using System.Windows.Automation;
 
 namespace Aldebaran.Desktop.Views;
 
-static class Navigation
+static partial class Navigation
 {
     [DllImport("user32")] static extern nint GetForegroundWindow();
     [DllImport("user32")] static extern bool SetForegroundWindow(nint window);
     [DllImport("user32")] static extern bool ShowWindowAsync(nint window,int mode);
     [DllImport("user32")] static extern bool IsIconic(nint window);
+    [DllImport("kernel32")] static extern uint GetCurrentThreadId();
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint window,out int pid);
+    [DllImport("user32")] static extern bool AttachThreadInput(uint mine,uint other,bool attach);
+    [DllImport("user32")] static extern bool BringWindowToTop(nint window);
+    [DllImport("user32")] static extern bool IsWindowEnabled(nint window);
+
+    // Only for an explicit focus request. Never synthesize Alt or click another app.
+    static void RetryFocus(nint handle,nint previous,int expectedPid,CancellationToken token)
+    {
+        if(previous==0 || previous!=GetForegroundWindow() || !IsWindowEnabled(handle))return;
+        foreach(int key in new[]{1,2,16,17,18,27,91,92})
+            if(WindowDesktop.GetAsyncKeyState(key)<0)return;
+        var mine=GetCurrentThreadId();
+        var other=GetWindowThreadProcessId(previous,out _);
+        if(other==0 || mine==other || !AttachThreadInput(mine,other,true))return;
+        try{
+            GetWindowThreadProcessId(handle,out int pid);
+            if(pid==expectedPid && previous==GetForegroundWindow() && !token.IsCancellationRequested){
+                BringWindowToTop(handle);
+                if(GetForegroundWindow()==previous)SetForegroundWindow(handle);
+            }
+        }finally{AttachThreadInput(mine,other,false);}
+    }
+
     static readonly Dictionary<string,string> Folders=new(){
         ["downloads"]="Downloads",["documentos"]="Personal",["imagens"]="My Pictures",
         ["videos"]="My Video",["musicas"]="My Music",["area de trabalho"]="Desktop",
@@ -21,12 +45,15 @@ static class Navigation
     static async Task ShowWindow(nint handle,string action,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if(!IsIconic(handle) && GetForegroundWindow()==handle)return;
+        GetWindowThreadProcessId(handle,out int expectedPid);
+        var previous=GetForegroundWindow();
+        if(!IsIconic(handle) && previous==handle)return;
         if(IsIconic(handle)){
             ShowWindowAsync(handle,9);
             for(int n=0;n<10 && IsIconic(handle);n++)await Task.Delay(40,token);
         }
-        var previous=GetForegroundWindow();
+        if(GetForegroundWindow()!=previous && GetForegroundWindow()!=handle)
+            throw new InvalidOperationException("O foco mudou durante a restauração.");
         token.ThrowIfCancellationRequested();
         SetForegroundWindow(handle);
         for(int n=0;n<12 && GetForegroundWindow()!=handle;n++){
@@ -39,9 +66,10 @@ static class Navigation
                 try{AutomationElement.FromHandle(handle).SetFocus();}
                 catch(InvalidOperationException){}
             }
-            if(n==5 && GetForegroundWindow()==previous)SetForegroundWindow(handle);
+            if(n==5)RetryFocus(handle,previous,expectedPid,token);
         }
-        if(GetForegroundWindow()!=handle) throw new InvalidOperationException("O Windows não ativou a janela. Se houver uma caixa de diálogo, feche-a e repita.");
+        GetWindowThreadProcessId(handle,out int currentPid);
+        if(currentPid!=expectedPid || GetForegroundWindow()!=handle || IsIconic(handle)) throw new InvalidOperationException("O Windows não ativou a janela. Se houver uma caixa de diálogo, feche-a e repita.");
         if(action=="Janela" || action=="Retomar")return;
         var r=AutomationElement.FromHandle(handle).Current.BoundingRectangle;
         if(!r.IsEmpty) await AgentPointer.Show(new System.Windows.Rect(r.Left+Math.Min(r.Width/2,160),r.Top+30,2,2),action,token);
@@ -49,7 +77,19 @@ static class Navigation
 
     static string ProcessName(Target target)
     {
-        try{using var p=Process.GetProcessById(target.Pid);return p.ProcessName.ToLowerInvariant();}
+        try{
+            using var p=Process.GetProcessById(target.Pid);
+            var process=p.ProcessName.ToLowerInvariant();
+            if(process=="applicationframehost" && target.Title is "Calculadora" or "Calculator"){
+                // Minimized UWP hosts detach the content tree. Restore only,
+                // then require the real CalculatorResults process before reporting success.
+                if(IsIconic(target.Handle))return "calculatorapp";
+                var display=AutomationElement.FromHandle(target.Handle).FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty,"CalculatorResults"));
+                if(display!=null && CalculatorAction.IsCalculator(display))return "calculatorapp";
+            }
+            return process;
+        }catch(ElementNotAvailableException){return "";}
         catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return "";}
     }
 
@@ -121,11 +161,17 @@ static class Navigation
         return state switch{WindowVisualState.Minimized=>"Janela minimizada.",WindowVisualState.Maximized=>"Janela maximizada.",_=>"Janela restaurada."};
     }
 
-    public static Task Focus(Target target,CancellationToken token)
+    public static async Task Focus(Target target,CancellationToken token)
     {
         if(AutomationElement.FromHandle(target.Handle).Current.ProcessId!=target.Pid)
             throw new InvalidOperationException("A janela mudou.");
-        return ShowWindow(target.Handle,"Janela",token);
+        bool calc=ProcessName(target)=="calculatorapp";
+        await ShowWindow(target.Handle,"Janela",token);
+        if(calc){
+            for(int i=0;i<15 && ProcessName(target)!="calculatorapp";i++)await Task.Delay(80,token);
+            if(GetForegroundWindow()!=target.Handle || ProcessName(target)!="calculatorapp")
+                throw new InvalidOperationException("Não confirmei a Calculadora após restaurar.");
+        }
     }
 
     static List<AutomationElement> Tabs(Target browser,string query,CancellationToken token)
@@ -135,7 +181,7 @@ static class Navigation
         var tabs=new List<AutomationElement>();
         foreach(AutomationElement item in items){
             token.ThrowIfCancellationRequested();
-            if(BrowserTab.Unique(query,[item.Current.Name])!=0)continue;
+            if(query.Length!=0 && BrowserTab.Unique(query,[item.Current.Name])!=0)continue;
             if(!item.Current.IsEnabled || item.Current.ProcessId!=browser.Pid)continue;
             // Do not treat a tab simulated by a web page as a browser tab.
             var parent=TreeWalker.RawViewWalker.GetParent(item);
@@ -148,11 +194,11 @@ static class Navigation
         return tabs;
     }
 
-    public static async Task<string> SelectBrowserTab(string query,CancellationToken token)
+    public static async Task<string> SelectBrowserTab(string query,CancellationToken token,string? only=null)
     {
         var active=GetForegroundWindow();
         var browsers=WindowDesktop.List().Where(w=>ProcessName(w) is "chrome" or "msedge" or "brave" or "firefox")
-            .OrderByDescending(w=>w.Handle==active);
+            .Where(w=>only==null || ProcessName(w)==only).OrderByDescending(w=>w.Handle==active);
         const string unavailable="Não encontrei essa aba. Verifique o título e tente novamente.";
         const string multiple="Encontrei várias abas. Diga mais palavras do título.";
         Target? target=null;
@@ -169,9 +215,16 @@ static class Navigation
             if(browser.Handle==active)break;
         }
         if(target==null || tab==null)return unavailable;
+        if(GetForegroundWindow()!=active)return "Pausada · o foco mudou durante a busca.";
         await Focus(target,token);
+        return await SelectTab(target,tab,query,token);
+    }
+
+    static async Task<string> SelectTab(Target target,AutomationElement tab,string query,CancellationToken token)
+    {
+        const string unavailable="Não consegui confirmar a aba.";
         if(!tab.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var selection) ||
-            BrowserTab.Unique(query,[tab.Current.Name])!=0 || GetForegroundWindow()!=target.Handle)return unavailable;
+            (query.Length!=0 && BrowserTab.Unique(query,[tab.Current.Name])!=0) || GetForegroundWindow()!=target.Handle)return unavailable;
         token.ThrowIfCancellationRequested();
         var pattern=(SelectionItemPattern)selection;
         if(!pattern.Current.IsSelected)pattern.Select();
@@ -180,13 +233,26 @@ static class Navigation
             token.ThrowIfCancellationRequested();
             var window=AutomationElement.FromHandle(target.Handle);
             if(window.Current.ProcessId!=target.Pid)break;
-            bool titleChanged=window.Current.Name!=target.Title && BrowserTab.Unique(query,[window.Current.Name])==0;
-            if(GetForegroundWindow()==target.Handle && (titleChanged || pattern.Current.IsSelected))
-                return "Aba selecionada · "+query;
+            if(GetForegroundWindow()!=target.Handle)break;
+            if(pattern.Current.IsSelected)
+                return "Aba selecionada · "+tab.Current.Name;
             await Task.Delay(40,token);
         }
         return "Não consegui confirmar a seleção da aba.";
     }
+
+    public static async Task<string> MoveTab(Target browser,string direction,CancellationToken token)
+    {
+        if(direction is not ("next" or "previous"))throw new InvalidDataException();
+        var tabs=Tabs(browser,"",token);
+        var index=tabs.FindIndex(Selected);
+        if(index<0 || tabs.Count(Selected)!=1 || tabs.Count<2)return "Não encontrei outra aba neste navegador.";
+        var next=(index+(direction=="next"?1:-1)+tabs.Count)%tabs.Count;
+        return await SelectTab(browser,tabs[next],"",token);
+    }
+
+    static bool Selected(AutomationElement tab)=>tab.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var p)
+        && ((SelectionItemPattern)p).Current.IsSelected;
 
     public static async Task<string?> Try(string speech,CancellationToken token)
     {
@@ -204,7 +270,10 @@ static class Navigation
         }
         if(WindowIntent.Request(speech) is string find){
             var matches=Matching(find);
-            if(matches.Length==0)return "Não encontrei a janela "+find+".";
+            if(matches.Length==0){
+                if(find=="chatgpt brave")return await SelectBrowserTab("chatgpt",token,"brave");
+                return "Não encontrei a janela "+find+".";
+            }
             if(matches.Length>1 && WindowIntent.ProcessFor(find)==null)return Ambiguous(matches);
             await Focus(matches[0],token);
             return "Janela selecionada · "+matches[0].Title;

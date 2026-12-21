@@ -319,6 +319,16 @@ Check(gate.SharingPaused,"recusa persiste na chamada");
 gate.Accept("retomar compartilhamento",false,250);
 Check(gate.SharingPaused,"sem reativação incidental");
 Check(gate.Accept("Aldebaran, retomar compartilhamento",true,300).Command==null && !gate.SharingPaused,"reativar só permite nova pergunta");
+foreach(var phrase in new[]{"próxima aba","vá para a próxima guia","mude pra aba seguinte"})
+    Check(BrowserTab.Relative(new Conversation().Resolve(phrase))=="next",phrase);
+Check(BrowserTab.Relative("volte para a aba anterior")=="previous","aba anterior");
+Check(BrowserTab.Relative(new Conversation().Resolve("abra uma nova aba"))=="new","nova aba");
+Check(BrowserTab.Unique("AzUL",["Teste Azul"])==0,"comparação de aba sem caixa");
+Check(BrowserTab.Search("Pesquise no Google por São Paulo.")=="São Paulo","preserva consulta");
+Check(BrowserTab.Search("busque a estrela Aldebaran no navegador")=="a estrela Aldebaran","busca no navegador");
+Check(Conversation.Split("Abre o Brave e pesquisa estrela Aldebaran").Length==2,"abre e pesquisa");
+foreach(var phrase in new[]{"não abra nova aba","digite próxima aba","nunca pesquise isso","pesquise minha senha","pesquise nesta página"})
+    Check(BrowserTab.Search(phrase)==null && BrowserTab.Relative(phrase)==null,phrase);
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();
