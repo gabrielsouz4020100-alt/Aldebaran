@@ -370,6 +370,15 @@ Check(LocalButton.AlternateLink("Clique no botão Kingdon","kingdon")==null,"sem
 Check(LocalButton.AlternateLink("Selecione o som","som")==null,"sem aproximação para nomes curtos");
 foreach(var phrase in new[]{"It makes it","Yeah, we're still."})
     Check(gate.Accept(phrase,false,900).Command==null,"ruído em inglês");
+var destination=new Uri("https://www.example.org/series/123/kingdom");
+Check(SecuritySupervisor.NavigationLink("Kingdom",destination.AbsoluteUri),"navegação por título");
+Check(SecuritySupervisor.Arrived(destination,"example.org/series/123/kingdom/"),"endereço abreviado do navegador");
+foreach(var address in new[]{"example.org/series/123/kingdom-2","example.org.evil.test/series/123/kingdom","http://example.org/series/123/kingdom","example.org/series/123/kingdom?x=1"})
+    Check(!SecuritySupervisor.Arrived(destination,address),"destino incorreto "+address);
+foreach(var address in new[]{"javascript:alert(1)","file:///example","https://x.test/%64elete","https://x.test/cart","https://x.test/pay","https://a@x.test/series"})
+    Check(!SecuritySupervisor.NavigationLink("Abrir",address),"não acionar "+address);
+foreach(var label in new[]{"Enviar","Comprar agora","Excluir","Assinar","Adicionar à lista","Confirmar"})
+    Check(!SecuritySupervisor.NavigationLink(label,destination.AbsoluteUri) && !SecuritySupervisor.NavigationButton(label),label);
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

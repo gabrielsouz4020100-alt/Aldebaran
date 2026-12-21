@@ -49,7 +49,9 @@ public sealed partial class MainWindow
                 Via.Text="Texto na tela · OCR local";
                 await surface.PrepareTextClick(step,frame,ct);
             }
-            if(!surface.FocusOnly){
+            bool direct=visual==null && item!=null && Navigation.Browser(target) &&
+                await Task.Run(()=>surface.DirectNavigation(label),ct);
+            if(!surface.FocusOnly && !direct){
                 if(surface.PixelClick)step=step with{message="Clique físico por imagem. "+step.message};
                 if(!await Confirm(step,frame,target,ct))return "Clique cancelado.";
                 var h=Navigation.Foreground;
@@ -62,13 +64,32 @@ public sealed partial class MainWindow
                 if(await TextClick(fresh,label)!=step || !Current())
                     return "Pausada · o texto mudou de posição.";
             }
+            if(direct && surface.Destination!=null && await Task.Run(()=>surface.AtDestination(ct),ct))
+                return "Já está aberta a página de "+item!.Name+".";
             await surface.Execute(step,frame,ct);
+            if(direct && surface.Destination!=null){
+                Status.Text="Conferindo o destino no navegador…";
+                for(int i=0;i<24;i++){
+                    await Task.Delay(220,ct);
+                    if(Navigation.Foreground!=target.Handle)break;
+                    try{
+                        if(!await Task.Run(()=>surface.AtDestination(ct),ct))continue;
+                        await Task.Delay(250,ct);
+                        if(!await Task.Run(()=>surface.AtDestination(ct),ct))continue;
+                        RefreshFocus();
+                        ProgressJob("Verificado · endereço de destino conferido");
+                        return "Abri "+item!.Name+" · endereço conferido.";
+                    }catch(ElementNotAvailableException){}
+                }
+                return "Pausada · clique enviado, mas o destino não foi confirmado. Não repeti.";
+            }
             foreach(int delay in new[]{100,230,450,750}){
                 await Task.Delay(delay,ct);
                 if(Navigation.Foreground!=target.Handle)break;
                 var after=await surface.Capture(ct);
                 var evidence=await surface.Verify(step,frame,after,ct);
                 if(evidence!=null){
+                    if(evidence.StartsWith("Imagem"))return "Pausada · a imagem mudou, mas não confirmei o resultado. Não repeti.";
                     ProgressJob("Verificado · "+evidence);
                     return surface.FocusOnly?"Campo em foco · "+label:"Acionei "+label+". "+evidence;
                 }

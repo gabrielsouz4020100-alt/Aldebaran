@@ -96,6 +96,51 @@ public partial class WindowDesktop
 {
     internal ControlMap? Map {get;set;}
     internal bool FocusOnly=>plannedEdit;
+    internal Uri? Destination {get;private set;}
+    static string? LinkValue(AutomationElement node)=>node.TryGetCurrentPattern(ValuePattern.Pattern,out var p)
+        ?((ValuePattern)p).Current.Value:null;
+
+    internal bool DirectNavigation(string label)
+    {
+        if(planned==null || PixelClick || planned.Current.IsOffscreen || !planned.Current.IsEnabled ||
+            VoicePlanner.Clean(planned.Current.Name)!=label ||
+            !planned.TryGetCurrentPattern(InvokePattern.Pattern,out _))return false;
+        var role=planned.Current.ControlType;
+        if(role==ControlType.Button)return SecuritySupervisor.NavigationButton(label);
+        if(role!=ControlType.Hyperlink)return false;
+        var href=LinkValue(planned);
+        if(!SecuritySupervisor.NavigationLink(label,href))return false;
+        Destination=new Uri(href!);
+        return true;
+    }
+
+    // Inspect the native address bar, excluding editable controls inside a web document.
+    internal bool AtDestination(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if(Destination==null || GetForegroundWindow()!=target.Handle)return false;
+        Check();
+        var root=AutomationElement.FromHandle(target.Handle);
+        var edits=root.FindAll(TreeScope.Descendants,new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
+            new PropertyCondition(AutomationElement.IsOffscreenProperty,false)));
+        foreach(AutomationElement edit in edits){
+            if(edit.Current.ProcessId!=target.Pid || edit.Current.IsPassword || edit.Current.HasKeyboardFocus)continue;
+            var name=VoicePlanner.Clean(edit.Current.Name);
+            if(!name.Contains("endereco") && !name.Contains("address") && !edit.Current.ClassName.Contains("Omnibox"))continue;
+            bool toolbar=false;
+            for(var a=TreeWalker.RawViewWalker.GetParent(edit);a!=null;a=TreeWalker.RawViewWalker.GetParent(a)){
+                if(a.Current.ControlType==ControlType.Document)break;
+                if(a.Current.ControlType==ControlType.ToolBar)toolbar=true;
+                if(Automation.Compare(a,root)){
+                    if(toolbar && SecuritySupervisor.Arrived(Destination,LinkValue(edit)??"") &&
+                        GetForegroundWindow()==target.Handle)return true;
+                    break;
+                }
+            }
+        }
+        return false;
+    }
 
     // One explicit approval covers only focusing this exact empty field and setting this value.
     internal async Task<string> FillNamed(ControlMap.Item item,Frame frame,string text,

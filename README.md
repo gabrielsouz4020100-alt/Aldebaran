@@ -53,8 +53,8 @@ O instalador verifica os quatro arquivos por SHA-256. Defina a variável de cami
 - Diga “liste as janelas”, “vá para a janela do Brave” ou “mude para” seguido de parte do título. Janelas minimizadas também aparecem. Se o aplicativo tiver várias janelas, o pedido de abertura prioriza a janela visível mais à frente. Para distinguir janelas com títulos parecidos, diga mais palavras do título.
 - “Abra o navegador” usa a associação HTTPS do Windows para Brave, Chrome, Edge ou Firefox. “Brave” sozinho retoma uma janela. “ChatGPT no Brave” seleciona uma janela do Brave cujo título contém ChatGPT. Para uma aba em segundo plano, diga “mude para a aba ChatGPT”.
 - Após “listar aplicativos”, o próximo pedido pode ser apenas o nome de um aplicativo do catálogo de voz por até 20 segundos. Depois de selecionar uma janela, diga “minimize ela”.
-- Para encadear, diga “vá para a aba Projetos e clique em Testar”. Se a seleção não for confirmada, a sequência para. O clique local exige um botão visível com nome único e confirmação na tela.
-- Com a visão ativa, diga “onde fica o botão Salvar?” ou “clique no botão Salvar”. O clique exige confirmação.
+- Para encadear, diga “vá para a aba Projetos e clique em Testar”. Se a seleção não for confirmada, a sequência para. O clique exige um alvo identificável. No navegador, um link HTTPS com nome exato ou um botão comum de navegação pode ser acionado diretamente. O assistente verifica o endereço após seguir um link. Mudança de pixels isolada não conclui a tarefa.
+- Com a visão ativa, diga “onde fica o botão Salvar?” ou “clique no botão Salvar”. Ações sensíveis, cliques físicos por OCR e alvos incertos continuam sujeitos a confirmação. O filtro de risco é heurístico e não conhece toda a lógica de cada site.
 
 Para reproduzir os testes, execute `& $env:ALDEBARAN_PYTHON tests/continuous.py` e `./tests/verify-call.ps1` após compilar. Ambos usam voz sintética PT-BR. O segundo abre uma cópia temporária da interface e usa a Calculadora do Windows.
 

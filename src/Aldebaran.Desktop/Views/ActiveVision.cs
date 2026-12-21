@@ -177,7 +177,9 @@ public sealed partial class MainWindow
             var engine=new TaskEngine(visual,desktop,
                 async (step,frame)=>{
                     if(!visual.Valid())throw new InvalidOperationException("A janela mudou antes da ação.");
-                    if(step.action is not ("scroll" or "mark") && !desktop.FocusOnly){
+                    bool direct=step.action=="click" && step.control!=null && Navigation.Browser(visual.Active) &&
+                        LocalButton.Parse(speech) is {Click:true} intent && await Task.Run(()=>desktop.DirectNavigation(intent.Label),scope.Token);
+                    if(step.action is not ("scroll" or "mark") && !desktop.FocusOnly && !direct){
                         if(desktop.PixelClick)step=step with{message="Clique físico por imagem. "+step.message};
                         if(!await Confirm(step,frame,visual.Active,scope.Token))return false;
                         var h=GetForegroundWindow();

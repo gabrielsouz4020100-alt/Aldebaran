@@ -106,7 +106,7 @@
 <Button Grid.Column="1" Content="Atualizar" Click="Refresh"/>
 </Grid>
 <StackPanel Orientation="Horizontal" Spacing="14"><CheckBox x:Name="Mouse" Content="Clicar, arrastar e rolar"/><CheckBox x:Name="Keyboard" Content="Teclas e texto"/></StackPanel>
-<TextBlock Text="O motor recebe a janela selecionada a cada passo. Você confirma cada ação. Peça “circule” para destacar sem clicar." TextWrapping="Wrap" Foreground="#B7C7DA"/>
+<TextBlock Text="O motor recebe a janela selecionada a cada passo. A navegação comum é direta. Ações sensíveis ou incertas pedem confirmação. Peça “circule” para destacar sem clicar." TextWrapping="Wrap" Foreground="#B7C7DA"/>
 </StackPanel>
 </StackPanel></Border>
 <TextBox x:Name="Prompt" Header="O que você quer fazer?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="160" PlaceholderText="Escreva ou dite seu pedido…"/>

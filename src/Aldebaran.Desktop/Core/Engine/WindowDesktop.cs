@@ -120,6 +120,7 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
     public Task Prepare(Step s,Frame f,CancellationToken token)=>Task.Run(()=>{
         token.ThrowIfCancellationRequested();
         Guard(f);
+        Destination=null;
         marked=false;
         plannedEdit=false;
         PixelClick=false;
@@ -161,7 +162,7 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
     public Task Execute(Step s,Frame f,CancellationToken token)=>Task.Run(async ()=>{
         token.ThrowIfCancellationRequested();
         Guard(f);
-        if(s.action is "mark" or "click"){
+        if(s.action is "mark" or "click" && Destination==null){
             var fresh=await Capture(token);
             Guard(f);
             if(!SameRegion(f,fresh,s.x!.Value,s.y!.Value))
@@ -189,7 +190,7 @@ public partial class WindowDesktop(Target target) : IDesktop, ICheckedDesktop
             Guard(f);
             if(planned==null || !Automation.Compare(planned,node) || node.Current.IsPassword ||
                 !node.Current.IsEnabled || node.Current.IsOffscreen || node.Current.BoundingRectangle!=bounds ||
-                node.Current.Name!=controlName)
+                node.Current.Name!=controlName || (Destination!=null && LinkValue(node)!=Destination.OriginalString))
                 throw new InvalidOperationException("O controle mudou depois da proposta.");
         }
         Recheck();
