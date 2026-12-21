@@ -7,8 +7,7 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
-    // Freefall FrameGate adapted for Windows. Compare the complete encoded frame,
-    // retaining only a digest, never pixels. Refresh periodically even on a match.
+    // The preview and recognized text stay in memory for the current target only.
     byte[]? lastImage;
     long lastOcr;
     int epoch;
@@ -21,6 +20,7 @@ public sealed partial class MainWindow
         nextRead=observedAt=0;
         visibleText="";
         if(LocalState!=null)LocalState.Visibility=Visibility.Collapsed;
+        if(LivePreview!=null){LivePreview.Source=null;LivePreview.Visibility=Visibility.Collapsed;}
     }
 
     async Task SupplyVocabulary(Process worker,CancellationToken token){
@@ -38,7 +38,7 @@ public sealed partial class MainWindow
                     if(Follow.IsOn && !muted && titles.Any(t=>t.Contains(key)))return 2;
                     return key is "chatgpt" or "brave" or "calculadora" or "bloco de notas" or "google chrome" or "microsoft edge"?1:0;
                 });
-                var hint=(File.Exists(AppCommands.ClaudePath)?"Claude Code, ":"")+string.Join(", ",ranked.Take(10));
+                var hint="WhatsApp, "+string.Join(", ",ranked.Take(10));
                 if(hint!=previous){
                     await worker.StandardInput.WriteLineAsync("apps "+hint);
                     previous=hint;
@@ -52,25 +52,34 @@ public sealed partial class MainWindow
         if(observing || Environment.TickCount64<nextRead)return;
         observing=true;
         int version=epoch;
-        nextRead=Environment.TickCount64+1600;
+        nextRead=Environment.TickCount64+450;
+        bool Valid()=>version==epoch && Follow.IsOn && !muted && current==target && callWorker!=null;
         try{
             var frame=await new WindowDesktop(target).Capture(default);
             if(version!=epoch || !Follow.IsOn || muted || current!=target || callWorker==null)return;
-            var image=System.Security.Cryptography.SHA256.HashData(Convert.FromBase64String(frame.Jpeg));
-            bool reuse=lastImage!=null && visibleText.Length>0 && image.AsSpan().SequenceEqual(lastImage)
-                && Environment.TickCount64-lastOcr<12000;
+            var bytes=Convert.FromBase64String(frame.Jpeg);
+            var image=System.Security.Cryptography.SHA256.HashData(bytes);
+            bool reuse=lastImage!=null && image.AsSpan().SequenceEqual(lastImage) && Environment.TickCount64-lastOcr<12000;
+            if(!reuse){
+                using var stream=new MemoryStream(bytes);
+                var preview=new Microsoft.UI.Xaml.Media.Imaging.BitmapImage{DecodePixelWidth=252};
+                await preview.SetSourceAsync(stream.AsRandomAccessStream());
+                if(!Valid())return;
+                LivePreview.Source=preview;LivePreview.Visibility=Visibility.Visible;
+            }
             var text=reuse?visibleText:await ReadText(frame);
             if(version!=epoch || !Follow.IsOn || muted || current!=target || callWorker==null)return;
             observedAt=Environment.TickCount64;
             lastImage=image;
             if(!reuse)lastOcr=observedAt;
             visibleText=text;
-            LocalState.Text=(reuse?"Sem mudança · ":"")+(text.Length>0?$"OCR local · {text.Length} caracteres":"OCR local · sem texto legível")+
+            LocalState.Text="Ao vivo · "+(reuse?"Sem mudança · ":"")+(text.Length>0?$"OCR local · {text.Length} caracteres":"OCR local · sem texto legível")+
                 $" · {DateTime.Now:HH:mm:ss}"+(installed.IsCompletedSuccessfully?$" · {installed.Result.Count} aplicativos":"");
             LocalState.Visibility=Visibility.Visible;
         }catch{
             if(version==epoch){
-                visibleText="";
+                ResetVision();
+                nextRead=Environment.TickCount64+1500;
                 LocalState.Text="Leitura local indisponível nesta janela";
                 LocalState.Visibility=Visibility.Visible;
             }
@@ -80,7 +89,7 @@ public sealed partial class MainWindow
     async Task<string> LocalText(Target target,CancellationToken token){
         var version=epoch;
         string text=visibleText;
-        if(text.Length==0 || Environment.TickCount64-observedAt>2200)
+        if(text.Length==0 || Environment.TickCount64-observedAt>900)
             text=await ReadText(await new WindowDesktop(target).Capture(token));
         token.ThrowIfCancellationRequested();
         RefreshFocus();

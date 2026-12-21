@@ -58,6 +58,15 @@ public partial class WindowDesktop
         return pos;
     }
 
+    internal Task PrepareTextClick(Step step,Frame frame,CancellationToken token)=>Task.Run(()=>{
+        token.ThrowIfCancellationRequested();
+        if(step.action!="click" || step.control!=null)throw new InvalidDataException();
+        CheckClickPoint(step,frame);
+        planned=null;
+        plannedEdit=false;
+        PixelClick=true;
+    },token);
+
     async Task ClickPoint(Step step,Frame frame,CancellationToken token)
     {
         var point=CheckClickPoint(step,frame);

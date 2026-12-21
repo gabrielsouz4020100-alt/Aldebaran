@@ -50,7 +50,8 @@ internal static class CalculatorAction
         token.ThrowIfCancellationRequested();
         var old=AutomationElement.RootElement.FindAll(TreeScope.Children,Condition.TrueCondition)
             .Cast<AutomationElement>().Select(w=>w.Current.NativeWindowHandle).ToHashSet();
-        using var launch=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"calc.exe")){UseShellExecute=false});
+        var launchResult=await Navigation.OpenInstalled("calculadora",Task.Run(Navigation.IndexApps,token),token);
+        if(!launchResult.StartsWith("Abri "))throw new InvalidOperationException(launchResult);
         for(int i=0;i<65;i++)
         {
             await Task.Delay(105,token);

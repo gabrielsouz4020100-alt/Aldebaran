@@ -194,6 +194,18 @@ static partial class Navigation
         return tabs;
     }
 
+    // A bare site name is a tab shortcut only in the browser already in focus.
+    public static async Task<string?> ClickVisibleTab(string query,CancellationToken token)
+    {
+        var active=Foreground;
+        var browser=WindowDesktop.List().FirstOrDefault(w=>w.Handle==active && Browser(w));
+        if(browser==null)return null;
+        var tabs=Tabs(browser,query,token).Where(t=>!t.Current.IsOffscreen && !t.Current.BoundingRectangle.IsEmpty).Take(2).ToList();
+        if(tabs.Count==0)return null;
+        if(tabs.Count>1)return "Encontrei várias abas. Diga mais palavras do título.";
+        return await SelectTab(browser,tabs[0],query,token);
+    }
+
     public static async Task<string> SelectBrowserTab(string query,CancellationToken token,string? only=null)
     {
         var active=GetForegroundWindow();
@@ -227,7 +239,14 @@ static partial class Navigation
             (query.Length!=0 && BrowserTab.Unique(query,[tab.Current.Name])!=0) || GetForegroundWindow()!=target.Handle)return unavailable;
         token.ThrowIfCancellationRequested();
         var pattern=(SelectionItemPattern)selection;
-        if(!pattern.Current.IsSelected)pattern.Select();
+        if(!pattern.Current.IsSelected){
+            var rect=tab.Current.BoundingRectangle;
+            if(!tab.Current.IsOffscreen && !rect.IsEmpty && rect.Width>0 && rect.Height>0)
+                await AgentPointer.Show(rect,"Selecionar aba",token);
+            CheckBrowser(target,token);
+            if(!tab.Current.IsEnabled || (query.Length!=0 && BrowserTab.Unique(query,[tab.Current.Name])!=0))return unavailable;
+            if(!pattern.Current.IsSelected)pattern.Select();
+        }
         // Chromium can publish the new window title before UI Automation updates selection.
         for(int i=0;i<15;i++){
             token.ThrowIfCancellationRequested();
@@ -260,13 +279,10 @@ static partial class Navigation
         var folder=Regex.Match(words,@"^(?:abra|abrir|abre|abri|va para|entre em|mostre)(?: a| o)? (?:pasta (?:de )?)?(.+)$");
         if(folder.Success && Folders.TryGetValue(folder.Groups[1].Value,out var location)){
             token.ThrowIfCancellationRequested();
-            using var process=Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
-                UseShellExecute=false,ArgumentList={"shell:"+location}});
-            await Task.Delay(850,token);
-            var target=GetForegroundWindow();
-            if(target!=0 && AutomationElement.FromHandle(target).Current.ClassName=="CabinetWClass")
-                await ShowWindow(target,"Pasta",token);
-            return "Solicitei ao Explorador a abertura de "+folder.Groups[1].Value+".";
+            var hFolder=await Explore(location,token);
+            await Task.Delay(650,token);
+            var explorer=Explorer(hFolder);
+            return "Solicitei a pasta "+folder.Groups[1].Value+" · "+explorer.Current.Name;
         }
         if(WindowIntent.Request(speech) is string find){
             var matches=Matching(find);

@@ -20,8 +20,14 @@
 <ToggleSwitch x:Name="Follow" OnContent="Visão ativa" OffContent="Visão pausada" Toggled="FollowChanged"/>
 <TextBlock x:Name="FocusName" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#86E4C7"/>
 </Grid>
-<TextBlock FontSize="12" Foreground="#CED8E4" TextWrapping="Wrap" Text="Pedidos visuais enviam imagem, texto e controles da janela ao motor escolhido."/>
+<Grid ColumnSpacing="12">
+<Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+<Image x:Name="LivePreview" Visibility="Collapsed" Width="126" Height="72" Stretch="Uniform" AutomationProperties.Name="Prévia local da janela acompanhada"/>
+<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+<TextBlock FontSize="12" Foreground="#CED8E4" TextWrapping="Wrap" Text="A chamada acompanha a janela em foco neste PC. O envio de imagens ao provedor requer sua autorização."/>
 <TextBlock x:Name="LocalState" Visibility="Collapsed" FontSize="12" Foreground="#86E4C7" TextWrapping="Wrap"/>
+</StackPanel>
+</Grid>
 <ProgressBar x:Name="Meter" Minimum="0" Maximum="100" Height="6" Foreground="#86E4C7" Visibility="Collapsed"/>
 <TextBlock x:Name="Heard" Visibility="Collapsed" TextWrapping="Wrap" MaxLines="3" FontSize="16"/>
 <TextBlock x:Name="Latency" FontSize="12" TextWrapping="Wrap" Foreground="#ADC0D4"/>

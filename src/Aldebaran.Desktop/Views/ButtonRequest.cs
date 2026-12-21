@@ -21,14 +21,15 @@ public sealed partial class MainWindow
             var frame=await surface.Capture(ct);
             var map=surface.Map=await Task.Run(()=>ControlMap.Read(target,frame,ct),ct).WaitAsync(TimeSpan.FromSeconds(3),ct);
             var item=map.Match(label);
-            if(item==null)return null; // No interaction yet. Let the visual planner inspect the image.
-            if(!click){
+            var visual=item==null && click && text==null?await TextClick(frame,label):null;
+            if(item==null && visual==null)return null;
+            if(!click && item!=null){
                 await AgentPointer.Show(item.Bounds,label,ct);
                 return "Apontei para "+label+".";
             }
             bool Current()=>Navigation.Foreground==target.Handle && VisualConnector.Title(target.Handle)==target.Title;
             if(!Current())return "Pausada · a janela mudou.";
-            if(text!=null){
+            if(text!=null && item!=null){
                 var result=await surface.FillNamed(item,frame,text,async proposal=>{
                     if(!Current() || !await Confirm(proposal,frame,target,ct))return false;
                     if(Navigation.Foreground!=target.Handle && Navigation.Foreground!=own)return false;
@@ -38,8 +39,12 @@ public sealed partial class MainWindow
                 if(result.StartsWith("Campo preenchido"))ProgressJob("Verificado · valor do campo conferido");
                 return result;
             }
-            var step=map.Named(item,"click");
-            await surface.Prepare(step,frame,ct);
+            var step=visual??map.Named(item!,"click");
+            if(visual==null)await surface.Prepare(step,frame,ct);
+            else{
+                Via.Text="Texto na tela · OCR local";
+                await surface.PrepareTextClick(step,frame,ct);
+            }
             if(!surface.FocusOnly){
                 if(surface.PixelClick)step=step with{message="Clique físico por imagem. "+step.message};
                 if(!await Confirm(step,frame,target,ct))return "Clique cancelado.";
@@ -48,6 +53,11 @@ public sealed partial class MainWindow
                 await Task.Run(()=>Navigation.Focus(target,ct),ct);
             }
             if(!Current())return "Pausada · o destino mudou.";
+            if(visual!=null){
+                var fresh=await surface.Capture(ct);
+                if(await TextClick(fresh,label)!=step || !Current())
+                    return "Pausada · o texto mudou de posição.";
+            }
             await surface.Execute(step,frame,ct);
             foreach(int delay in new[]{100,230,450,750}){
                 await Task.Delay(delay,ct);

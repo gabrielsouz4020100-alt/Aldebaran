@@ -72,6 +72,12 @@ public sealed partial class MainWindow
             try{return await Task.Run(()=>Navigation.SelectBrowserTab(title,deadline.Token),deadline.Token).WaitAsync(deadline.Token);}
             catch(OperationCanceledException) when(!token.IsCancellationRequested){return "Não consegui localizar a aba a tempo.";}
         }
+        if(Follow.IsOn && BrowserTab.ClickTitle(speech) is string site){
+            Via.Text="Abas visíveis · Windows";Via.Visibility=Visibility.Visible;
+            var selection=await Task.Run(()=>Navigation.ClickVisibleTab(site,token),token);
+            if(selection!=null)return selection;
+            if(!words.EndsWith(site,StringComparison.Ordinal))return "Não confirmei a aba. Repita o nome completo.";
+        }
         if(LocalButton.Fill(speech) is {} fill){
             var filled=await ButtonRequest(fill.Label,true,token,fill.Text);
             if(filled!=null)return filled;
@@ -80,15 +86,7 @@ public sealed partial class MainWindow
             var localButton=await ButtonRequest(button.Label,button.Click,token);
             if(localButton!=null)return localButton;
         }
-        if(words=="abra claude code"){
-            if(!File.Exists(AppCommands.ClaudePath))return "Não encontrei o Claude Code em .local\\bin.";
-            token.ThrowIfCancellationRequested();
-            Via.Text="Claude Code · abertura local";Via.Visibility=Visibility.Visible;
-            using var process=Process.Start(new ProcessStartInfo(AppCommands.ClaudePath){
-                UseShellExecute=true,WorkingDirectory=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            });
-            return "Solicitei a abertura do Claude Code.";
-        }
+        if(words=="abra claude code")return "Não abro o terminal. Para usar o aplicativo, diga “abra o Claude”.";
         if(words is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados"){
             var apps=await installed.WaitAsync(token);
             return string.Join(", ",apps.Select(a=>a.Name).Distinct().Order());
@@ -119,7 +117,7 @@ public sealed partial class MainWindow
         if(VoicePlanner.AppRequest(speech) is string name){
             VoicePlanner.Check(new Step("open","Abrir",text:name),speech);
             Status.Text="Buscando "+name+" nos aplicativos do Windows…";
-            Via.Text="Via Windows · comando local";
+            Via.Text="Interface do Windows · aplicativo";
             Via.Visibility=Visibility.Visible;
             return await OpenApp(name,token);
         }

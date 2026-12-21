@@ -346,6 +346,17 @@ Check(gate.Accept("Fique no botão Verificar.",false,500).Command==null,"verbo d
 Check(LocalButton.Fill("Preencha o campo Nome com João Silva")==("nome","João Silva"),"ditado com acentos no campo certo");
 foreach(var denied in new[]{"não preencha o campo nome com Orion","preencha o campo senha com segredo","preencha o campo nome com João e clique em Enviar","preencha o campo nome com meu nome"})
     Check(LocalButton.Fill(denied)==null,"não preencher automaticamente");
+foreach(var phrase in new[]{"Troque de aba.","muda de guia","passa pra próxima aba","clique na próxima guia"})
+    Check(BrowserTab.Relative(new Conversation().Resolve(phrase))=="next",phrase);
+foreach(var phrase in new[]{"Clique no bota nova guia.", "clique no botão nova guia","clica na nova aba"})
+    Check(BrowserTab.Relative(new Conversation().Resolve(phrase))=="new",phrase);
+Check(BrowserTab.Relative("volte uma aba")=="previous","voltar uma aba");
+foreach(var phrase in new[]{"Clique no WhatsApp.","Clique no Vhatsap.","Clica no Whats App."})
+    Check(BrowserTab.ClickTitle(new Conversation().Resolve(phrase))=="whatsapp",phrase);
+Check(BrowserTab.Request(new Conversation().Resolve("Clique na aba do VNATSEP."))=="whatsapp","aba por variante do reconhecimento");
+Check(gate.Accept("Tritano David.",false,501).Command==null,"não inferir ações de fala irreconhecível");
+foreach(var phrase in new[]{"Não clique no Vhatzep.","Digite clique no WhatsApp","clique no WhatsApp ou Gmail","clique no botão WhatsApp","não mude de aba","clique no link WhatsApp"})
+    Check(BrowserTab.ClickTitle(phrase)==null && BrowserTab.Relative(phrase)==null && BrowserTab.Request(phrase)==null,phrase);
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

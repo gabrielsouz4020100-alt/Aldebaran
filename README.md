@@ -12,6 +12,14 @@ Selecione o microfone e o provedor e clique em **Iniciar chamada por voz**. Expe
 - “Pare de ouvir” ou Esc encerra a chamada.
 - A visão começa ativa. Diga “pausar visão” ou desative a chave antes de trabalhar com dados sensíveis. Pedidos visuais podem enviar a janela ativa ao provedor selecionado. Pedidos que dependem do modelo podem enviar texto e contexto. Revise as confirmações antes de autorizar ações.
 
+## Acompanhamento da tela na chamada
+
+Com a visão ativa, a prévia e o OCR acompanham localmente a janela em foco. A atualização depende da captura e do tempo de leitura. Silenciar, pausar a visão ou encerrar limpa a prévia. Imagens para o provedor continuam dependendo de permissão por tarefa. O aplicativo não transmite vídeo contínuo ao provedor.
+
+- No Brave, diga “troque de aba”, “volte uma aba”, “clique na aba do WhatsApp” ou “clique no botão nova guia”. “Clique no WhatsApp” prioriza uma aba visível e única no navegador em foco. Uma variante fonética não deve abrir uma conversa ou enviar mensagens.
+- Se o Windows não expuser um controle por nome, uma linha de texto única reconhecida por OCR pode gerar uma proposta de clique. Confira a prévia. O Aldebaran confere a posição novamente antes de agir.
+- Para abrir aplicativos, o assistente retoma uma janela ou usa Win+E, a barra de endereços e o ícone na pasta Aplicativos. O endereço virtual vem de uma lista fixa. Não digita comandos ditados no terminal. O Explorador precisa exibir a barra de endereços e a lista de itens. Se a confirmação falhar, a janela pode ficar aberta. A abertura direta do Claude Code por terminal foi desativada.
+
 ## Compilar no PowerShell
 
 Use Windows 11 x64, .NET SDK 10 e Python 3.11 x64. Execute na raiz do repositório. A preparação inicial baixa pacotes e modelos. Para o provedor ChatGPT instale o Codex e faça login. Os demais provedores usam a configuração indicada na interface.

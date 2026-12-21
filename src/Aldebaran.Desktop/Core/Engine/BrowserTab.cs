@@ -7,15 +7,34 @@ public static class BrowserTab
     public static string? Request(string speech)
     {
         var words=Conversation.ControlWords(VoicePlanner.Clean(speech));
-        var m=Regex.Match(words,@"^(?:(?:mude|muda|troque|troca|va|vai|volte|volta|ir) (?:para|pra)|selecione|abra|abre|abrir)(?: a)? (?:aba|guia) (?:do |da |de )?(.{2,80})$");
+        var m=Regex.Match(words,@"^(?:(?:mude|muda|troque|troca|va|vai|volte|volta|ir) (?:para|pra)|selecione|abra|abre|abrir|(?:clique|clica|clicar|toque) (?:na|em))(?: a)? (?:aba|guia) (?:do |da |de )?(.{2,80})$");
         if(!m.Success || Regex.IsMatch(words,@"\b(nao|sem|nunca|depois|entao|ou|e|digite|escreva)\b"))return null;
-        return m.Groups[1].Value;
+        return NormalizeTitle(m.Groups[1].Value);
+    }
+
+    // Whole labels only. Never rewrite dictation, searches or arbitrary dialogue.
+    public static string NormalizeTitle(string label)=>label switch {
+        "whats app" or "whatsapp" or "whatsap" or "vhatsap" or "vnatsep" or "vhatzep" or "uatsap"=>"whatsapp",
+        "whats app web"=>"whatsapp web",
+        _=>label
+    };
+
+    public static string? ClickTitle(string speech)
+    {
+        var words=Conversation.ControlWords(VoicePlanner.Clean(speech));
+        var match=Regex.Match(words,@"^(?:clique|clica|clicar|toque) (?:no|na|em) (.{2,40})$");
+        if(!match.Success)return null;
+        var label=NormalizeTitle(match.Groups[1].Value);
+        return label is "whatsapp" or "whatsapp web" or "youtube" or "github" or "gmail" or "chatgpt"?label:null;
     }
 
     public static string? Relative(string speech)
     {
         var words=Conversation.ControlWords(VoicePlanner.Clean(speech));
-        var m=Regex.Match(words,@"^(?:(?:mude|muda|troque|troca|va|vai|volte|volta|ir) (?:para|pra) (?:a )?|abra |abre |abrir |crie |criar )?(?:uma |a )?(?:(proxima|anterior|nova|seguinte) (?:aba|guia)|(?:aba|guia) (proxima|anterior|nova|seguinte))$");
+        if(Regex.IsMatch(words,@"^(?:troque|troca|trocar|muda|mude|mudar|alterne|alterna|pule|pula) (?:de |a )?(?:aba|guia)$"))return "next";
+        if(Regex.IsMatch(words,@"^(?:volte|volta|voltar) (?:uma |1 )(?:aba|guia)$"))return "previous";
+        if(Regex.IsMatch(words,@"^(?:clique|clica|clicar|toque) (?:no |na |em )?(?:(?:botao|bota) )?(?:nova (?:guia|aba)|(?:guia|aba) nova)$"))return "new";
+        var m=Regex.Match(words,@"^(?:(?:(?:mude|muda|troque|troca|va|vai|volte|volta|ir|passe|passa|pule|avance) (?:para|pra)|(?:clique|clica|toque) (?:na|em)) (?:a )?|abra |abre |abrir |crie |criar )?(?:uma |a )?(?:(proxima|anterior|nova|seguinte) (?:aba|guia)|(?:aba|guia) (proxima|anterior|nova|seguinte))$");
         if(!m.Success)return null;
         return (m.Groups[1].Value+m.Groups[2].Value) switch{"anterior"=>"previous","nova"=>"new",_=>"next"};
     }

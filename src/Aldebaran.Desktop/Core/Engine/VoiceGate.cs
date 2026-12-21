@@ -30,6 +30,7 @@ public sealed class VoiceGate
             SharingPaused=false;
             return (null,"Pedidos de compartilhamento reativados. A próxima tarefa pedirá autorização.");
         }
+        if(words=="tritano david")return (null,"Não entendi o pedido. Repita o verbo e o nome da aba.");
         bool pending=confirmUntil>now;
         ResetChoice();
         if(words is "confirmar brave" or "confirmar breve" or "confirmar brive"){

@@ -65,7 +65,7 @@ class BraveNav
         var azul=Page(dir,"Aldebaran Teste Azul "+sfx);
         var verde=Page(dir,"Aldebaran Teste Verde "+sfx);
         var abaA=Page(dir,"Aldebaran Aba Azul "+sfx);
-        var abaV=Page(dir,"Aldebaran Aba Verde "+sfx);
+        var abaV=Page(dir,"WhatsApp Aldebaran Aba Verde "+sfx);
         try{
             if(!File.Exists(BravePath)){Console.WriteLine("ERRO brave.exe ausente em "+BravePath);return 1;}
             // Fase 1 · duas janelas com títulos únicos
@@ -104,6 +104,11 @@ class BraveNav
                 Console.WriteLine(await Navigation.MoveTab(browser,direction,Cts.Token));
                 if(!Selected(tabs.Handle).Contains(direction=="next"?"verde":"azul",StringComparison.OrdinalIgnoreCase))throw new Exception("Seleção relativa falhou");
             }
+            if(GetForegroundWindow()!=tabs.Handle)throw new Exception("Foco fora do teste");
+            var label=BrowserTab.ClickTitle(new Conversation().Resolve("Clique no Vhatsap."))!;
+            Console.WriteLine(await Navigation.ClickVisibleTab(label,Cts.Token));
+            if(!Selected(tabs.Handle).Contains("WhatsApp"))throw new Exception("Aba WhatsApp não selecionada");
+            Console.WriteLine(await Navigation.MoveTab(browser,"previous",Cts.Token));
             await Form(browser);
             var updated=WindowDesktop.List().Single(w=>w.Handle==browser.Handle);
             var local=new WindowDesktop(updated);

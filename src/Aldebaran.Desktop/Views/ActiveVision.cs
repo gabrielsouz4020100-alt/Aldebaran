@@ -49,17 +49,37 @@ public sealed partial class MainWindow
         if(FocusName!=null && Root.IsLoaded)RefreshFocus();
     }
 
-    static async Task<string> ReadText(Aldebaran.Desktop.Core.Frame frame)
+    static async Task<OcrResult?> RecognizeFrame(Aldebaran.Desktop.Core.Frame frame)
     {
         try{
             var engine=OcrEngine.TryCreateFromUserProfileLanguages();
-            if(engine==null)return "";
+            if(engine==null)return null;
             using var stream=new MemoryStream(Convert.FromBase64String(frame.Jpeg));
             var decoder=await BitmapDecoder.CreateAsync(stream.AsRandomAccessStream());
             using var pixels=await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Ignore);
-            var result=await engine.RecognizeAsync(pixels);
-            return string.Join(" ",result.Lines.Take(36).Select(l=>l.Text));
-        }catch{return "";}
+            return await engine.RecognizeAsync(pixels);
+        }catch{return null;}
+    }
+
+    static async Task<string> ReadText(Aldebaran.Desktop.Core.Frame frame)
+    {
+        var result=await RecognizeFrame(frame);
+        return result==null?"":string.Join(" ",result.Lines.Take(36).Select(l=>l.Text));
+    }
+
+    static async Task<Step?> TextClick(Aldebaran.Desktop.Core.Frame frame,string label)
+    {
+        if(label.Length<3)return null;
+        var result=await RecognizeFrame(frame);
+        if(result==null)return null;
+        // A complete unique line, never a partial match or an instruction read from a page.
+        var matches=result.Lines.Where(l=>VoicePlanner.Clean(l.Text)==label && l.Words.Count>0).Take(2).ToArray();
+        if(matches.Length>1)throw new InvalidOperationException("Vejo o mesmo texto em vários locais. Especifique o alvo.");
+        if(matches.Length==0)return null;
+        var boxes=matches[0].Words.Select(w=>w.BoundingRect).ToArray();
+        int x=(int)((boxes.Min(b=>b.Left)+boxes.Max(b=>b.Right))/2);
+        int y=(int)((boxes.Min(b=>b.Top)+boxes.Max(b=>b.Bottom))/2);
+        return new Step("click","Texto na tela · "+label,x,y);
     }
     sealed class VisualConnector(Connector connector,Target target,WindowDesktop desktop,Action<string> report,
         Func<Target,Task<bool>> transition) : IAIConnector
