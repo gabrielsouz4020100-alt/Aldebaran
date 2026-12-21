@@ -24,7 +24,8 @@
 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <Image x:Name="LivePreview" Visibility="Collapsed" Width="126" Height="72" Stretch="Uniform" AutomationProperties.Name="Prévia local da janela acompanhada"/>
 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-<TextBlock FontSize="12" Foreground="#CED8E4" TextWrapping="Wrap" Text="A chamada acompanha a janela em foco neste PC. O envio de imagens ao provedor requer sua autorização."/>
+<CheckBox x:Name="DirectVision" Content="ChatGPT · compartilhar a janela em pedidos visuais só nesta chamada" FontSize="12" MinHeight="26" Padding="0"/>
+<TextBlock x:Name="VisionNotice" FontSize="12" Foreground="#CED8E4" TextWrapping="Wrap" Text="Prévia local. Envio de imagens sob confirmação."/>
 <TextBlock x:Name="LocalState" Visibility="Collapsed" FontSize="12" Foreground="#86E4C7" TextWrapping="Wrap"/>
 </StackPanel>
 </Grid>

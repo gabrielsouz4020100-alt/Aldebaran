@@ -14,11 +14,18 @@ Selecione o microfone e o provedor e clique em **Iniciar chamada por voz**. Expe
 
 ## Acompanhamento da tela na chamada
 
-Com a visão ativa, a prévia e o OCR acompanham localmente a janela em foco. A atualização depende da captura e do tempo de leitura. Silenciar, pausar a visão ou encerrar limpa a prévia. Imagens para o provedor continuam dependendo de permissão por tarefa. O aplicativo não transmite vídeo contínuo ao provedor.
+Com a visão ativa, a prévia e o OCR acompanham localmente a janela em foco. A atualização depende da captura e do tempo de leitura. Silenciar, pausar a visão ou encerrar limpa a prévia. Na chamada com ChatGPT, marque a caixa de compartilhamento para autorizar o envio da janela em foco nos pedidos visuais até o fim da chamada. Isso pode incluir imagens, textos e controles privados. A opção inicia desligada em cada chamada. Diga “pausar compartilhamento” para interromper e “Aldebaran, retomar compartilhamento” para voltar à configuração da chamada. Sem a caixa marcada, a autorização é por tarefa. O aplicativo não transmite vídeo contínuo ao provedor.
 
+- Diga “mostrar números” com o Brave em foco e depois “clique no número três”. Os marcadores duram 25 segundos. O assistente compara nome, papel, posição e endereço do link com uma nova leitura da página. Se a página mudar, peça os números novamente. O limite é de 60 alvos por vez.
+- No WhatsApp Web, diga “selecione a conversa” e o nome completo visível. A seleção verifica a célula de título e separa o horário. Uma seleção não autoriza o envio de mensagens.
+- Diga “volte” ou “avance” para navegar no histórico e “role para baixo” ou “role para cima” para rolar. Na chamada, pedidos explícitos de pesquisa no navegador enviam a consulta ao Google em uma nova aba.
 - No Brave, diga “troque de aba”, “volte uma aba”, “clique na aba do WhatsApp” ou “clique no botão nova guia”. “Clique no WhatsApp” prioriza uma aba visível e única no navegador em foco. Uma variante fonética não deve abrir uma conversa ou enviar mensagens.
 - Se o Windows não expuser um controle por nome, uma linha de texto única reconhecida por OCR pode gerar uma proposta de clique. Confira a prévia. O Aldebaran confere a posição novamente antes de agir.
 - Para abrir aplicativos, o assistente retoma uma janela ou usa Win+E, a barra de endereços e o ícone na pasta Aplicativos. O endereço virtual vem de uma lista fixa. Não digita comandos ditados no terminal. O Explorador precisa exibir a barra de endereços e a lista de itens. Se a confirmação falhar, a janela pode ficar aberta. A abertura direta do Claude Code por terminal foi desativada.
+
+### Referências de navegação
+
+O [Playwright MCP](https://github.com/microsoft/playwright-mcp) usa uma representação estruturada da página. O [agent-browser](https://github.com/vercel-labs/agent-browser) usa referências locais a cada observação. O [Vimium](https://github.com/philc/vimium) oferece marcadores para links. A implementação aqui usa a acessibilidade do Windows, sem instalar extensões ou abrir uma porta de depuração. Alguns sites não expõem todos os controles.
 
 ## Compilar no PowerShell
 

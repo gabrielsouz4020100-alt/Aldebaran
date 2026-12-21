@@ -93,6 +93,36 @@ internal sealed class AgentPointer : IDisposable
         await d.InvokeAsync(()=>pointer.move!((int)(rect.Left+rect.Width/2),(int)(rect.Top+rect.Height/2),label));
         await Task.Delay(label.Length==1?65:label=="Limpar"?185:310,token);
     }
+    public static async Task Numbers(IReadOnlyList<Rect> boxes,CancellationToken token)
+    {
+        var pointer=active??throw new InvalidOperationException("Indicador indisponível.");
+        var dispatcher=await pointer.ready.Task.WaitAsync(token);
+        var badges=new List<Window>();
+        try{
+            await dispatcher.InvokeAsync(()=>{
+                for(int i=0;i<boxes.Count;i++){
+                    token.ThrowIfCancellationRequested();
+                    var r=boxes[i];
+                    var badge=new Window{Width=32,Height=22,ShowActivated=false,ShowInTaskbar=false,Topmost=true,
+                        AllowsTransparency=true,WindowStyle=WindowStyle.None,Background=Brushes.Transparent,
+                        Left=-10000,Top=-10000,Content=new Border{CornerRadius=new CornerRadius(5),
+                            Background=Brushes.Aquamarine,BorderBrush=Brushes.MidnightBlue,BorderThickness=new Thickness(1),
+                            Child=new TextBlock{Text=(i+1).ToString(),FontWeight=FontWeights.Bold,FontSize=14,
+                                TextAlignment=TextAlignment.Center,Foreground=Brushes.MidnightBlue}}};
+                    badges.Add(badge);
+                    var h=new WindowInteropHelper(badge).EnsureHandle();
+                    SetWindowLong(h,-20,GetWindowLong(h,-20)|0x08000020);
+                    badge.Show();
+                    SetWindowPos(h,-1,(int)r.Left,(int)r.Top,0,0,0x51);
+                }
+            });
+            await Task.Delay(Timeout.Infinite,token);
+        }catch(OperationCanceledException) when(token.IsCancellationRequested){}
+        finally{
+            if(!dispatcher.HasShutdownStarted)await dispatcher.InvokeAsync(()=>{foreach(var badge in badges)badge.Close();});
+        }
+    }
+
     public static async Task Circle(int x,int y,Action guard,CancellationToken token)
     {
         var pointer=active??throw new InvalidOperationException("Indicador indisponível.");

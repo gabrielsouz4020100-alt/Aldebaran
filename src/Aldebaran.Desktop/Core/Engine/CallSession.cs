@@ -85,7 +85,7 @@ public sealed class Conversation(string? defaultBrowser=null)
     public string Context {get;private set;}="";
     static readonly string[] Units="zero um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove".Split(' ');
     static readonly string[] Tens="_ _ vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".Split(' ');
-    static string? Digits(string text)
+    internal static string? Digits(string text)
     {
         if(Regex.IsMatch(text,@"^\d{1,12}$"))return text;
         var n=Array.IndexOf(Units,text);

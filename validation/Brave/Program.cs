@@ -115,6 +115,12 @@ class BraveNav
             var sw=Stopwatch.StartNew();
             var frame=await local.Capture(Cts.Token);
             var map=local.Map=ControlMap.Read(updated,frame,Cts.Token);
+            var visible=map.VisibleHints(Cts.Token);
+            var link=visible.Single(i=>i.Name=="Kingdom" && i.Role==ControlType.Hyperlink);
+            var refreshed=ControlMap.Read(updated,await local.Capture(Cts.Token),Cts.Token);
+            if(refreshed.Reacquire(link)==null || refreshed.Reacquire(link with{Name="Outro"})!=null)
+                throw new Exception("Referência de página incorreta");
+            Console.WriteLine($"OK {visible.Count} alvos numerados e controle alterado rejeitado");
             var form=LocalButton.Fill("Preencha o campo Sobrenome com Silva")!.Value;
             var entry=map.Match(form.Label)!;
             int approvals=0;

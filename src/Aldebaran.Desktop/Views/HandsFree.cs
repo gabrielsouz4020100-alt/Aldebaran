@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         RefreshFocus();
         var context=current;
         var browser=await Task.Run(()=>Navigation.CurrentBrowser(context),token);
-        if(search!=null){
+        if(search!=null && live==null){
             dialog=new Microsoft.UI.Xaml.Controls.ContentDialog{
                 XamlRoot=Root.XamlRoot,Title="Pesquisar no Google?",
                 Content="Em uma nova aba de "+(browser?.Title??"seu navegador padrão")+":\n"+search,
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
             if(search==null)return result;
         }
         var own=WinRT.Interop.WindowNative.GetWindowHandle(this);
-        if(search!=null && Navigation.Foreground!=own && Navigation.Foreground!=browser.Handle)
+        if(search!=null && live==null && Navigation.Foreground!=own && Navigation.Foreground!=browser.Handle)
             return "Pausada · o foco mudou.";
         return await Task.Run(async ()=>{
             await Navigation.Focus(browser,token);
@@ -63,6 +63,24 @@ public sealed partial class MainWindow
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
         }
+        if(live!=null && BrowserTab.ShowNumbers(words))return await ShowNumbers(token);
+        if(words is "ocultar numeros" or "esconder numeros" or "esconda os numeros"){
+            HideNumbers();return "Números ocultos.";
+        }
+        if(live!=null && BrowserTab.Number(words) is int n){
+            var ownPanel=WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if(numberedTarget!=null && numberedTarget==current && Navigation.Foreground==ownPanel)
+                await Task.Run(()=>Navigation.Focus(numberedTarget,token),token);
+            var chosen=numberedTarget==current && badges?.IsCancellationRequested==false && n<=numbers.Count?numbers[n-1]:null;
+            HideNumbers();
+            if(chosen==null)return "A lista mudou ou expirou. Diga “mostrar números” novamente.";
+            if(current?.Handle!=Navigation.Foreground)return "A página perdeu o foco. Peça os números de novo.";
+            var label=VoicePlanner.Clean(chosen.Name);
+            bool chatRow=chosen.Role==System.Windows.Automation.ControlType.DataItem;
+            if(chatRow)label=LocalButton.ChatTitle(chosen.Name);
+            return await ButtonRequest(label,true,token,chat:chatRow,hint:chosen)??"O alvo mudou.";
+        }
+        HideNumbers();
         if(BrowserTab.Relative(speech) is string move)return await BrowserAction(move,null,token);
         if(BrowserTab.Search(speech) is string search)return await BrowserAction(null,search,token);
         if(BrowserTab.Request(speech) is string title){
@@ -78,6 +96,8 @@ public sealed partial class MainWindow
             if(selection!=null)return selection;
             if(!words.EndsWith(site,StringComparison.Ordinal))return "Não confirmei a aba. Repita o nome completo.";
         }
+        if(LocalButton.ChatRequest(speech) is string chat)
+            return await ButtonRequest(chat,true,token,chat:true)??"Não identifiquei a conversa.";
         if(LocalButton.Fill(speech) is {} fill){
             var filled=await ButtonRequest(fill.Label,true,token,fill.Text);
             if(filled!=null)return filled;
@@ -85,7 +105,8 @@ public sealed partial class MainWindow
         if(LocalButton.Parse(speech) is {} button){
             var localButton=await ButtonRequest(button.Label,button.Click,token,alternate:LocalButton.AlternateLink(speech,button.Label));
             if(localButton!=null)return localButton;
-            if(Regex.IsMatch(words,@"^(selecione|seleciona|selecionar|escolha|escolhe) "))
+            if(voiceGate?.CanShare(config,Follow.IsOn)!=true &&
+                Regex.IsMatch(words,@"^(selecione|seleciona|selecionar|escolha|escolhe) "))
                 return "Não localizei “"+button.Label+"” na janela em foco. Confira a janela e repita o título.";
         }
         if(words=="abra claude code")return "Não abro o terminal. Para usar o aplicativo, diga “abra o Claude”.";
@@ -110,6 +131,8 @@ public sealed partial class MainWindow
         }
         var handle=WinRT.Interop.WindowNative.GetWindowHandle(this);
         var previous=current;
+        if(Navigation.Foreground==handle && previous!=null && words is "volte" or "avance" or "role para baixo" or "role para cima")
+            await Task.Run(()=>Navigation.Focus(previous,token),token);
         var navigation=await Task.Run(async ()=>await Navigation.WindowCommand(speech,handle,previous,token)
             ?? await Navigation.Try(speech,token),token);
         if(navigation!=null){
@@ -125,7 +148,7 @@ public sealed partial class MainWindow
         }
         async Task<string> WorkOnScreen(){
             if(config.Provider.Remote && voiceGate?.SharingPaused==true)
-                return "Visão pausada para envio. Diga “Aldebaran, retomar compartilhamento” para voltar a receber pedidos.";
+                return "Visão pausada para envio. Diga “Aldebaran, retomar compartilhamento” para voltar à configuração do painel.";
             if(!Follow.IsOn)return "Visão pausada. Diga “ativar visão”.";
             RefreshFocus();
             if(current==null)return "Traga a janela desejada para a frente e repita.";
@@ -186,6 +209,7 @@ public sealed partial class MainWindow
     }
     void InterruptTurn(object sender,RoutedEventArgs e)
     {
+        HideNumbers();
         voiceGate?.ResetChoice();
         live?.Interrupt();
         dialog?.Hide();
@@ -308,7 +332,7 @@ public sealed partial class MainWindow
             Status.Text="Iniciando reconhecimento local…";
             string recognizer="Local";
             using var worker=TakeEngine();
-            var gate=voiceGate=new VoiceGate();
+            var gate=voiceGate=new VoiceGate();RefreshSharing();
             long modelReady=0;
             callWorker=worker;muted=false;
             _=SupplyVocabulary(worker,token);
@@ -407,7 +431,12 @@ public sealed partial class MainWindow
                     }
                     Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";
                     var route=Stopwatch.StartNew();
+                    bool wasPaused=gate.SharingPaused;
                     var decision=gate.Accept(speech,WakeName.IsChecked==true,Environment.TickCount64);
+                    if(!wasPaused && gate.SharingPaused){
+                        session.Interrupt();visionRequest?.Cancel();dialog?.Hide();
+                        VisionNotice.Text="Somente visão local · compartilhamento pausado nesta chamada.";
+                    }else if(wasPaused && !gate.SharingPaused)RefreshSharing();
                     if(decision.Command==null){
                         Heard.Text=decision.Feedback;
                         if(WakeName.IsChecked==true && decision.Feedback.StartsWith("Quis dizer"))Heard.Text+=" Use “Aldebaran, confirmar Brave”.";
@@ -448,7 +477,7 @@ public sealed partial class MainWindow
                     else if(session.Executing)State("Executando · pode continuar falando");
                 }
             }finally{
-                voiceGate=null;
+                voiceGate=null;RefreshSharing();
                 callWorker=null;
                 ResetVision();
                 StopWorker();

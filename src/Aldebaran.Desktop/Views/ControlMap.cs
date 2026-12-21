@@ -57,6 +57,61 @@ internal sealed class ControlMap
         return step with{x=item.X,y=item.Y};
     }
 
+    internal record Hint(string Name,ControlType Role,System.Windows.Rect Bounds,string? Address);
+    static Hint Identify(Item item)
+    {
+        var link=item.Role==ControlType.Hyperlink && item.Node.TryGetCurrentPattern(ValuePattern.Pattern,out var pattern)
+            ?((ValuePattern)pattern).Current.Value:null;
+        return new(item.Name,item.Role,item.Bounds,link);
+    }
+
+    public List<Hint> VisibleHints(CancellationToken token)
+    {
+        var hints=new List<Hint>();
+        foreach(var item in items.OrderBy(i=>i.Bounds.Top).ThenBy(i=>i.Bounds.Left)){
+            token.ThrowIfCancellationRequested();
+            var r=item.Bounds;
+            if(r.Width<14 || r.Height<12 || r.Left<source.Left || r.Top<source.Top ||
+                item.Role!=ControlType.Hyperlink && item.Role!=ControlType.Button && item.Role!=ControlType.Edit &&
+                item.Role!=ControlType.MenuItem && item.Role!=ControlType.TabItem &&
+                !(item.Role==ControlType.DataItem && item.Name.Length is >0 and <90 && r.Width>=130 && r.Height<=55))continue;
+            if(hints.Any(h=>Math.Abs(h.Bounds.Top-r.Top)<24 && Math.Abs(h.Bounds.Left-r.Left)<34))continue;
+            // Only include elements of the actual document, not the browser's own chrome.
+            if(!InDocument(item.Node))continue;
+            hints.Add(Identify(item));
+            if(hints.Count==60)break;
+        }
+        return hints;
+    }
+
+    static bool InDocument(AutomationElement node)
+    {
+        for(var parent=TreeWalker.RawViewWalker.GetParent(node);parent!=null;parent=TreeWalker.RawViewWalker.GetParent(parent)){
+            if(parent.Current.ControlType==ControlType.Document)return true;
+            if(parent.Current.ControlType==ControlType.Window || parent.Current.ControlType==ControlType.ToolBar)return false;
+        }
+        return false;
+    }
+
+    public Item? Reacquire(Hint hint)
+    {
+        var found=items.Where(i=>i.Name==hint.Name && i.Role==hint.Role && i.Bounds==hint.Bounds &&
+            Identify(i)==hint && InDocument(i.Node)).Take(2).ToArray();
+        return found.Length==1?found[0]:null;
+    }
+
+    // Only title cells in the top half of a chat row, never a message preview.
+    public Item? Chat(string label)
+    {
+        var rows=items.Where(i=>i.Role==ControlType.DataItem).ToArray();
+        var matches=rows.Where(i=>LocalButton.ChatTitle(i.Name)==label &&
+            rows.Any(r=>r.Bounds.Contains(i.Bounds) && r.Bounds.Height>2*i.Bounds.Height &&
+                i.Bounds.Width>r.Bounds.Width*.4 && i.Bounds.Bottom<=r.Bounds.Top+r.Bounds.Height*.6))
+            .DistinctBy(i=>i.Bounds).Take(2).ToList();
+        if(matches.Count>1)throw new InvalidOperationException("Há mais de uma conversa com esse nome.");
+        return matches.SingleOrDefault();
+    }
+
     public Item? UniqueLink(string label)
     {
         var links=items.Where(i=>i.Role==ControlType.Hyperlink && VoicePlanner.Clean(i.Name)==label).Take(2).ToArray();
@@ -115,10 +170,15 @@ public partial class WindowDesktop
     }
 
     // Inspect the native address bar, excluding editable controls inside a web document.
-    internal bool AtDestination(CancellationToken token)
+    internal bool AtDestination(CancellationToken token)=>Destination!=null && BrowserAddress(token,address=>SecuritySupervisor.Arrived(Destination,address));
+
+    internal bool WhatsAppWeb(CancellationToken token)=>BrowserAddress(token,address=>
+        System.Text.RegularExpressions.Regex.IsMatch(address,@"^(?:https://)?web\.whatsapp\.com(?:/.*)?$"));
+
+    internal bool BrowserAddress(CancellationToken token,Func<string,bool> match)
     {
         token.ThrowIfCancellationRequested();
-        if(Destination==null || GetForegroundWindow()!=target.Handle)return false;
+        if(GetForegroundWindow()!=target.Handle)return false;
         Check();
         var root=AutomationElement.FromHandle(target.Handle);
         var edits=root.FindAll(TreeScope.Descendants,new AndCondition(
@@ -133,7 +193,7 @@ public partial class WindowDesktop
                 if(a.Current.ControlType==ControlType.Document)break;
                 if(a.Current.ControlType==ControlType.ToolBar)toolbar=true;
                 if(Automation.Compare(a,root)){
-                    if(toolbar && SecuritySupervisor.Arrived(Destination,LinkValue(edit)??"") &&
+                    if(toolbar && match(LinkValue(edit)??"") &&
                         GetForegroundWindow()==target.Handle)return true;
                     break;
                 }

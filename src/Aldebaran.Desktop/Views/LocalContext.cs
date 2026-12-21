@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     long nextRead,observedAt;
     string visibleText="";
     void ResetVision(){
+        HideNumbers();
         epoch++;
         lastImage=null;lastOcr=0;
         nextRead=observedAt=0;

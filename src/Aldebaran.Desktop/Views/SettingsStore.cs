@@ -27,13 +27,29 @@ public sealed partial class MainWindow
         saveTimer.Tick+=(_,_)=>SaveSettings();
         Follow.Toggled+=(_,_)=>Changed();
         Recognizer.SelectionChanged+=(_,_)=>{DropPrepared(); PrepareButton.Content="Preparar voz sem microfone"; Changed();};
-        Profiles.SelectionChanged+=(_,_)=>Changed();
+        DirectVision.Click+=(_,_)=>{
+            if(voiceGate!=null)voiceGate.ShareVisualRequests=DirectVision.IsChecked==true;
+            if(DirectVision.IsChecked!=true)visionRequest?.Cancel();
+            RefreshSharing();
+        };
+        Profiles.SelectionChanged+=(_,_)=>{RefreshSharing();Changed();};
+        RefreshSharing();
         Microphones.SelectionChanged+=(_,_)=>Changed();
         Key.PasswordChanged+=(_,_)=>Changed();
         KeepKey.Click+=(_,_)=>SaveSettings();
         Model.TextChanged+=(_,_)=>Changed();
         ready=true;
         Changed();
+    }
+
+    void RefreshSharing()
+    {
+        var gpt=Motor.SelectedItem is Provider provider && provider.ChatGPT;
+        DirectVision.Visibility=gpt && voiceGate!=null?Visibility.Visible:Visibility.Collapsed;
+        DirectVision.IsChecked=gpt && voiceGate?.ShareVisualRequests==true;
+        VisionNotice.Text=DirectVision.IsChecked==true?
+            "Na chamada, o ChatGPT recebe imagem, texto e controles da janela em foco em pedidos visuais. Diga “pausar compartilhamento”.":
+            "Prévia local. Envio remoto de imagens sob confirmação.";
     }
 
     void Changed()
@@ -99,7 +115,7 @@ public sealed partial class MainWindow
             Key.Password="";
             KeepKey.IsChecked=false;
             Saved.Text="Informe a chave novamente";
-        }finally{loadingMotor=false;}
+        }finally{loadingMotor=false;RefreshSharing();}
         Changed();
     }
 

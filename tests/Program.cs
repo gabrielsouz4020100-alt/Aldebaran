@@ -379,6 +379,27 @@ foreach(var address in new[]{"javascript:alert(1)","file:///example","https://x.
     Check(!SecuritySupervisor.NavigationLink("Abrir",address),"não acionar "+address);
 foreach(var label in new[]{"Enviar","Comprar agora","Excluir","Assinar","Adicionar à lista","Confirmar"})
     Check(!SecuritySupervisor.NavigationLink(label,destination.AbsoluteUri) && !SecuritySupervisor.NavigationButton(label),label);
+var opts=new VoiceGate();
+var vc=new Config(Provider.All.First(p=>p.ChatGPT),"padrão","",true,true,true,false,0);
+Check(!opts.CanShare(vc,true),"visão direta exige escolha na chamada");
+opts.ShareVisualRequests=true;
+Check(opts.CanShare(vc,true),"visão na chamada sem repetição do diálogo");
+Check(!opts.CanShare(vc,false) && !opts.CanShare(vc with{Provider=Provider.All.First(p=>!p.ChatGPT)},true),"visão pausada ou outro provedor");
+opts.Deny();
+Check(!opts.CanShare(vc,true) && !new VoiceGate().CanShare(vc,true),"pausa ou nova chamada");
+Check(gate.Accept("pausar compartilhamento",true,999).Command==null && gate.SharingPaused,"interromper envio sem vocativo");
+Check(gate.Accept("Aldebaran, retomar compartilhamento",true,1000).Command==null && !gate.SharingPaused,"retomar envio");
+foreach(var phrase in new[]{"Clique na conversa Orion","Selecione a conversa com Orion","Abra o chat do Orion","Entre no grupo Orion"})
+    Check(LocalButton.ChatRequest(new Conversation().Resolve(phrase))=="orion",phrase);
+foreach(var phrase in new[]{"Digite clique na conversa Orion","Não selecione a conversa Orion","Mande mensagem para Orion","Abra a conversa Orion e envie oi"})
+    Check(LocalButton.ChatRequest(phrase)==null,phrase);
+Check(LocalButton.ChatTitle("Orion A 22:15")=="orion a" && LocalButton.ChatTitle("Orion A ontem")=="orion a","nome sem horário");
+foreach(var phrase in new[]{"Mostre os números","mostrar números","numere os links","mostra os botões na tela"})
+    Check(BrowserTab.ShowNumbers(VoicePlanner.Clean(phrase)),phrase);
+foreach(var phrase in new[]{"Clique no número três","clica no 3","escolha a opção três","número 3"})
+    Check(BrowserTab.Number(VoicePlanner.Clean(phrase))==3,phrase);
+foreach(var phrase in new[]{"Não clique no três","Digite clique no 3","número 0","número 99","Clique no 1 ou 2"})
+    Check(BrowserTab.Number(VoicePlanner.Clean(phrase))==null,phrase);
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

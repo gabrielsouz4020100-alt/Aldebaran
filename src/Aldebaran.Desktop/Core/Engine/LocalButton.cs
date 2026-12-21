@@ -15,6 +15,17 @@ public static class LocalButton
         return (label,text);
     }
 
+    public static string? ChatRequest(string speech)
+    {
+        var words=VoicePlanner.Clean(speech);
+        var m=Regex.Match(words,@"^(?:clique|clica|selecione|seleciona|abra|abre|entre|toque) (?:na |a |no |o |em )?(?:conversa|chat|grupo) (?:com |de |do |da )?(?:o |a )?(.{2,64})$");
+        if(!m.Success || Regex.IsMatch(words,@"\b(nao|nunca|sem|envie|mande|mensagem|digite|depois|ou|e)\b"))return null;
+        return m.Groups[1].Value;
+    }
+
+    public static string ChatTitle(string name)=>VoicePlanner.Clean(Regex.Replace(name.Trim(),
+        @"\s+(?:\d{1,2}:\d{2}(?:\s*[ap]m)?|\d{1,2}/\d{1,2}/\d{2,4}|ontem|(?:segunda|ter[cç]a|quarta|quinta|sexta)-feira|s[aá]bado|domingo)$","",RegexOptions.IgnoreCase));
+
     // Only propose an alternative spelling for an explicit selection. It still needs approval.
     public static string? AlternateLink(string speech,string label)
     {

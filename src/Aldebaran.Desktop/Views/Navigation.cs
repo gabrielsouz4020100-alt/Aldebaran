@@ -302,6 +302,21 @@ static partial class Navigation
         var h=GetForegroundWindow();
         var root=AutomationElement.FromHandle(h);
         if(root.Current.ProcessId==Environment.ProcessId)return "Escolha outra janela por voz primeiro.";
+        var active=new Target(h,root.Current.ProcessId,root.Current.Name);
+        if((back||next) && Browser(active)){
+            var surface=new WindowDesktop(active);
+            string before="";
+            surface.BrowserAddress(token,s=>{before=s;return true;});
+            CheckBrowser(active,token);
+            Shortcut(18,back?(ushort)37:(ushort)39,h,token);
+            for(int i=0;i<12;i++){
+                await Task.Delay(190,token);
+                CheckBrowser(active,token);
+                if(before.Length>0 && surface.BrowserAddress(token,s=>s.Length>0 && s!=before))
+                    return back?"Voltei à página anterior.":"Avancei para a página seguinte.";
+            }
+            return "Pausada · não confirmei a mudança de endereço.";
+        }
         var pattern=down||up?AutomationElement.IsScrollPatternAvailableProperty:AutomationElement.IsInvokePatternAvailableProperty;
         var nodes=root.FindAll(TreeScope.Descendants,new PropertyCondition(pattern,true)).Cast<AutomationElement>()
             .Where(a=>!a.Current.IsOffscreen && a.Current.IsEnabled && !a.Current.BoundingRectangle.IsEmpty);
@@ -312,8 +327,15 @@ static partial class Navigation
                 await AgentPointer.Show(n.Current.BoundingRectangle,down?"Descer":"Subir",token);
                 token.ThrowIfCancellationRequested();
                 if(GetForegroundWindow()!=h)break;
+                var start=scroll.Current.VerticalScrollPercent;
                 scroll.Scroll(ScrollAmount.NoAmount,down?ScrollAmount.LargeIncrement:ScrollAmount.LargeDecrement);
-                return "Rolagem solicitada.";
+                for(int i=0;i<8;i++){
+                    await Task.Delay(85,token);
+                    if(Foreground!=h)break;
+                    var end=scroll.Current.VerticalScrollPercent;
+                    if(end>=0 && (down?end>start:end<start))return down?"Rolei para baixo.":"Rolei para cima.";
+                }
+                return "Pausada · não confirmei a rolagem.";
             }
         }else{
             var buttons=nodes.Where(n=>n.Current.ControlType==ControlType.Button &&
