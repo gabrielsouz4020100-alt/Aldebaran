@@ -311,16 +311,24 @@ def watch_parent(paused,wake):
 
 if __name__=="__main__":
     local=None
+    fallback=None
     if "--call" in sys.argv and os.environ.get("ALDEBARAN_ASR")!="whisper":
         try:
             local=load_parakeet()
         except Exception as error:
-            print("asr-fallback "+type(error).__name__,flush=True)
+            fallback=type(error).__name__
     if not local:model=load("base")
     careful=None
     if "--check" in sys.argv:
         print("ready",flush=True)
     elif "--call" in sys.argv:
+        if "--prepare" in sys.argv:
+            get_vad_model()
+            print("prepared",flush=True)
+            command=sys.stdin.readline().strip()
+            if not re.fullmatch(r"start -?\d+",command):sys.exit(0)
+            os.environ["ALDEBARAN_MIC"]=command.split()[1]
+        if fallback:print("asr-fallback "+fallback,flush=True)
         paused,wake=Event(),Event()
         Thread(target=watch_parent,args=(paused,wake),daemon=True).start()
         with ThreadPoolExecutor(max_workers=1) as executor:

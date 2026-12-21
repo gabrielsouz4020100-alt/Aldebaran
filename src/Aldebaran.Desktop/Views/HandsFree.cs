@@ -110,6 +110,8 @@ public sealed partial class MainWindow
             return result;
         }
         if(VoicePlanner.Visual(speech)){
+            if(config.Provider.Remote && voiceGate?.SharingPaused==true)
+                return "Visão pausada para envio. Diga “Aldebaran, retomar compartilhamento” para voltar a receber pedidos.";
             if(!Follow.IsOn)return "Visão pausada. Diga “ativar visão”.";
             RefreshFocus();
             if(current==null)return "Traga a janela desejada para a frente e repita.";
@@ -155,11 +157,12 @@ public sealed partial class MainWindow
             callWorker.StandardInput.WriteLine(muted?"resume":"mute");
             CallState.Text=muted?"Retomando…":"Pausando microfone…";
             muted=!muted;
-            if(muted){visionRequest?.Cancel();ResetVision();}
+            if(muted){voiceGate?.ResetChoice();visionRequest?.Cancel();ResetVision();}
         }catch(IOException){StopNow();}
     }
     void InterruptTurn(object sender,RoutedEventArgs e)
     {
+        voiceGate?.ResetChoice();
         live?.Interrupt();
         dialog?.Hide();
         LiveResult.Text="Ação cancelada. Continuo ouvindo.";
@@ -203,9 +206,59 @@ public sealed partial class MainWindow
         return string.Join("\n",replies);
     }
 
+    VoiceGate? voiceGate;
+    Process? prepared;
+    string preparedEngine="";
+    string EngineId=>Recognizer.SelectedIndex==1?"whisper":"auto";
+    Process StartEngine(bool prepare){
+        var info=WhisperInfo();
+        info.RedirectStandardInput=true;
+        info.ArgumentList.Add("--call");
+        if(prepare)info.ArgumentList.Add("--prepare");
+        info.Environment["ALDEBARAN_ASR"]=EngineId;
+        return Process.Start(info)!;
+    }
+    void DropPrepared(){
+        var p=prepared;prepared=null;
+        if(p==null)return;
+        try{if(!p.HasExited)p.Kill(true);}catch(InvalidOperationException){}
+        p.Dispose();
+    }
+    async void PrepareVoice(object sender,RoutedEventArgs e){
+        if(prepared!=null){DropPrepared();PrepareButton.Content="Preparar voz sem microfone";return;}
+        PrepareButton.IsEnabled=VoiceButton.IsEnabled=false;
+        PrepareButton.Content="Preparando…";
+        var clock=Stopwatch.StartNew();
+        Process? p=null;
+        try{
+            preparedEngine=EngineId;
+            p=prepared=StartEngine(true);
+            var line=await p.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            if(line!="prepared" || EngineId!=preparedEngine)throw new InvalidOperationException();
+            PrepareButton.Content=$"Voz pronta em {clock.Elapsed.TotalSeconds:0.0} s · liberar memória";
+        }catch{
+            if(prepared==p)DropPrepared();
+            PrepareButton.Content="Preparar voz sem microfone";
+            Status.Text="Preparação indisponível. Inicie a chamada normalmente.";
+        }finally{PrepareButton.IsEnabled=VoiceButton.IsEnabled=true;}
+    }
+    Process TakeEngine(){
+        var p=prepared;
+        if(p==null || p.HasExited || preparedEngine!=EngineId){
+            DropPrepared();
+            PrepareButton.Content="Preparar voz sem microfone";
+            return StartEngine(false);
+        }
+        prepared=null;
+        PrepareButton.Content="Preparar voz sem microfone";
+        try{p.StandardInput.WriteLine("start "+(Microphones.SelectedItem is AudioDevice mic?mic.Id:-1));return p;}
+        catch{p.Dispose();throw;}
+    }
+
     async void HandsFree(object sender,RoutedEventArgs e)
     {
         if(running!=null) return;
+        var startup=Stopwatch.StartNew();
         var provider=(Provider)Motor.SelectedItem;
         var model=provider.Router && Model.Text.Trim()=="auto"?"auto:fast":Model.Text.Trim();
         var cfg=new Config(provider,model,provider.GetKey(Key.Password),true,false,false,false,SelectedProfile);
@@ -220,12 +273,10 @@ public sealed partial class MainWindow
             Result.Text="Pode falar enquanto trabalho. Diga “cancelar” para interromper a tarefa ou “parar de ouvir” para encerrar.";
             Via.Visibility=Visibility.Collapsed;
             Status.Text="Iniciando reconhecimento local…";
-            var info=WhisperInfo();
-            info.RedirectStandardInput=true;
-            info.ArgumentList.Add("--call");
-            info.Environment["ALDEBARAN_ASR"]=Recognizer.SelectedIndex==1?"whisper":"auto";
             string recognizer="Local";
-            using var worker=Process.Start(info)!;
+            using var worker=TakeEngine();
+            var gate=voiceGate=new VoiceGate();
+            long modelReady=0;
             callWorker=worker;muted=false;
             _=SupplyVocabulary(worker,token);
             void StopWorker(){
@@ -273,12 +324,16 @@ public sealed partial class MainWindow
                         token.ThrowIfCancellationRequested();
                         throw new InvalidOperationException("O microfone parou. Confira a entrada selecionada.");
                     }
-                    if(line.StartsWith("asr ")){recognizer=line[4..];continue;}
+                    if(line.StartsWith("asr ")){recognizer=line[4..];modelReady=startup.ElapsedMilliseconds;continue;}
                     if(line.StartsWith("asr-fallback ")){Heard.Text="Parakeet indisponível. Carregando Whisper…";continue;}
                     if(line=="listening"){
                         Mute.IsEnabled=true;Mute.Content="Silenciar";
                         State("Ouvindo");
                         Status.Text="Chamada ativa · "+provider.Name;
+                        if(startup.IsRunning){
+                            startup.Stop();
+                            Latency.Text=$"Início até motor {modelReady} ms · entrada {startup.ElapsedMilliseconds-modelReady} ms · total {startup.ElapsedMilliseconds} ms";
+                        }
                         Heard.Text="Pode falar.";
                         await pointer.Idle("Ouvindo",token);
                         continue;
@@ -299,6 +354,7 @@ public sealed partial class MainWindow
                         if(silentFrames==0 && Heard.Text.StartsWith("Sem sinal perceptível"))Heard.Text="Pode falar.";
                         continue;
                     }
+                    if(WakeName.IsChecked==true && line.StartsWith("partial"))continue;
                     if(line.StartsWith("partial\t")){Heard.Text=line[8..]+"…";continue;}
                     if(line is "start" or "resume"){heardVoice=true;Heard.Text="Ouvindo sua frase…";continue;}
                     if(line=="decoding"){Heard.Text="Interpretando…";continue;}
@@ -314,6 +370,16 @@ public sealed partial class MainWindow
                         continue;
                     }
                     Heard.Text=speech+"  ·  "+decoded[2]+" ms desde o início da pausa";
+                    var route=Stopwatch.StartNew();
+                    var decision=gate.Accept(speech,WakeName.IsChecked==true,Environment.TickCount64);
+                    if(decision.Command==null){
+                        Heard.Text=decision.Feedback;
+                        if(WakeName.IsChecked==true && decision.Feedback.StartsWith("Quis dizer"))Heard.Text+=" Use “Aldebaran, confirmar Brave”.";
+                        continue;
+                    }
+                    speech=decision.Command;
+                    if(decision.Feedback.Length>0)Heard.Text+=" · "+decision.Feedback;
+                    Latency.Text=$"Decodificação {decoded[1]} ms · pausa até final {decoded[2]} ms · filtro {route.ElapsedMilliseconds} ms";
                     Prompt.Text=speech;
                     var words=VoicePlanner.Clean(speech);
                     if(WindowIntent.Filler(words)){Heard.Text="Ouvindo…";continue;}
@@ -332,12 +398,13 @@ public sealed partial class MainWindow
                     }
                     if(VoicePlanner.Stop(Conversation.ControlWords(words))||Conversation.ControlWords(words) is "encerrar chamada" or "desligar microfone" or "encerre a chamada")break;
                     var correction=Conversation.Correct(speech);
-                    if(correction!=speech){
+                    bool turnCorrection=correction!=speech;
+                    if(turnCorrection){
                         InterruptTurn(sender,e);
                         if(correction.Length==0)continue;
                         speech=correction;
                     }
-                    if(dialog!=null && correction==speech){
+                    if(dialog!=null && !turnCorrection){
                         Heard.Text="Ação aguardando confirmação na tela. Diga cancelar para interromper.";
                         continue;
                     }
@@ -345,6 +412,7 @@ public sealed partial class MainWindow
                     else if(session.Executing)State("Executando · pode continuar falando");
                 }
             }finally{
+                voiceGate=null;
                 callWorker=null;
                 ResetVision();
                 StopWorker();

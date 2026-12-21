@@ -10,6 +10,7 @@ public sealed class Preferences
     public string Microphone {get;set;}="";
     public int MicrophoneId {get;set;}=-1;
     public string Recognizer {get;set;}="Parakeet";
+    public bool WakeName {get;set;}
     public bool Follow {get;set;}=true;
     public Dictionary<string,string> ProtectedKeys {get;set;}=new();
 

@@ -293,6 +293,32 @@ queued.Queued+=s=>changes.Add("+"+s);
 queued.Discarded+=s=>changes.Add("-"+s);
 queued.Offer("um");queued.Offer("dois");queued.Interrupt();
 Check(changes.SequenceEqual(["+um","+dois","-um","-dois"]),"fila e interrupção refletidas nas tarefas");
+var gate=new VoiceGate();
+foreach(var phrase in new[]{"Abrir o breve.","Abrir o brev.","Tá, abre o breve."})
+    Check(gate.Accept(phrase,false,1).Command=="abra brave","alias de voz Brave");
+foreach(var phrase in new[]{"Tá, abre o brand.","Adre-lo, Brave.","Ta, abriu, Brave.","Abro o brand."}){
+    Check(gate.Accept(phrase,false,5).Command==null,"ambiguidade fica local");
+    Check(gate.Accept("confirmar Brave",false,100).Command=="abra brave","confirmação nominal");
+    Check(gate.Accept("confirmar Brave",false,110).Command==null,"confirmação de uso único");
+}
+gate.Accept("Abra o Brand",false,0);
+Check(gate.Accept("confirmar Brave",false,10001).Command==null,"expiração");
+gate.Accept("Abra o Brand",false,0);
+Check(gate.Accept("sim",false,150).Command==null,"sim não confirma nome");
+foreach(var phrase in new[]{"Alexa, abra o Brave","ChatGPT, leia a tela","Siri, veja isso","Isso aqui é legal"})
+    Check(gate.Accept(phrase,false,200).Command==null,"fala paralela ignorada");
+Check(gate.Accept("ChatGPT, Brave",false,100).Command!=null,"seleção de janela preservada");
+Check(gate.Accept("Leia a tela",true,50).Command==null,"modo dirigido");
+Check(gate.Accept("Aldebaran, leia a tela",true,100).Command=="leia a tela","ativação");
+Check(gate.Accept("cancelar",true,100).Command=="cancelar","cancelar sem ativação");
+Check(gate.Accept("Não abra o Brave",false,100).Command=="Não abra o Brave","negação preservada");
+Check(gate.Accept("Digite abrir o Brave",false,100).Command=="Digite abrir o Brave","ditado preservado");
+gate.Deny();
+gate.Accept("leia a tela",false,200);
+Check(gate.SharingPaused,"recusa persiste na chamada");
+gate.Accept("retomar compartilhamento",false,250);
+Check(gate.SharingPaused,"sem reativação incidental");
+Check(gate.Accept("Aldebaran, retomar compartilhamento",true,300).Command==null && !gate.SharingPaused,"reativar só permite nova pergunta");
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

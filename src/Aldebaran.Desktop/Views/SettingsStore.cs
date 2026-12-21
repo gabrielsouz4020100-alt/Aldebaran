@@ -17,6 +17,8 @@ public sealed partial class MainWindow
 
     void RestoreSettings()
     {
+        WakeName.IsChecked=prefs.WakeName;
+        WakeName.Click+=(_,_)=>Changed();
         Follow.IsOn=prefs.Follow;
         Recognizer.SelectedIndex=prefs.Recognizer=="Whisper"?1:0;
         Profiles.SelectedIndex=prefs.Profile>=0 && prefs.Profile<Profiles.Items.Count?prefs.Profile:0;
@@ -24,7 +26,7 @@ public sealed partial class MainWindow
         Motor.SelectedItem=Provider.All.FirstOrDefault(p=>p.Name==prefs.Motor)??Provider.All[0];
         saveTimer.Tick+=(_,_)=>SaveSettings();
         Follow.Toggled+=(_,_)=>Changed();
-        Recognizer.SelectionChanged+=(_,_)=>Changed();
+        Recognizer.SelectionChanged+=(_,_)=>{DropPrepared(); PrepareButton.Content="Preparar voz sem microfone"; Changed();};
         Profiles.SelectionChanged+=(_,_)=>Changed();
         Microphones.SelectionChanged+=(_,_)=>Changed();
         Key.PasswordChanged+=(_,_)=>Changed();
@@ -62,6 +64,7 @@ public sealed partial class MainWindow
             CaptureProvider();
             prefs.Motor=p.Name;
             prefs.Profile=SelectedProfile;
+            prefs.WakeName=WakeName.IsChecked==true;
             prefs.Follow=Follow.IsOn;
             prefs.Recognizer=Recognizer.SelectedIndex==1?"Whisper":"Parakeet";
             if(Microphones.SelectedItem is AudioDevice mic){

@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
         timer.Tick+=(_,_)=>{
             if(WindowDesktop.GetAsyncKeyState(27)<0 || running?.IsCancellationRequested==true) StopNow();
         };
-        Closed+=(_,_)=>{SaveSettings();focusTimer.Stop();StopNow();};
+        Closed+=(_,_)=>{DropPrepared();SaveSettings();focusTimer.Stop();StopNow();};
         if(Environment.GetCommandLineArgs().Contains("--voz"))
             Root.Loaded+=StartVoiceOnce;
     }
