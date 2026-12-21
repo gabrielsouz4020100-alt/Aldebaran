@@ -30,7 +30,11 @@ public sealed class VoiceGate
             SharingPaused=false;
             return (null,"Pedidos de compartilhamento reativados. A próxima tarefa pedirá autorização.");
         }
-        if(words=="tritano david")return (null,"Não entendi o pedido. Repita o verbo e o nome da aba.");
+        // Discard isolated recognition artifacts only. Never edit a longer command or dictation.
+        if(!addressed && Regex.IsMatch(words,@"^(?:(?:it s|i m|we re|it makes|i spent|yeah|thank you|thanks|also|you re)(?: [a-z]+){0,4}|tritano david|its|simple|uh huh|you|okay)$")){
+            ResetChoice();
+            return (null,"Trecho sem comando. Repita o verbo e o alvo.");
+        }
         bool pending=confirmUntil>now;
         ResetChoice();
         if(words is "confirmar brave" or "confirmar breve" or "confirmar brive"){
@@ -41,7 +45,7 @@ public sealed class VoiceGate
             confirmUntil=now+10000;
             return (null,"Quis dizer Brave? Diga “confirmar Brave” em até 10 segundos ou “cancelar”.");
         }
-        if(Regex.IsMatch(words,@"^(?:ta )?(?:abre|abra|abrir) (?:o )?(?:navegador )?(?:brev|breve|brive|bravi)$"))
+        if(Regex.IsMatch(words,@"^(?:ta )?(?:abre|abra|abrir) (?:o )?(?:navegador )?(?:brev|breve|brive|bravi|brief)$"))
             return ("abra brave","Entendi o aplicativo Brave.");
         if(Regex.IsMatch(words,@"^(?:flick|fique|click|cliquei) (?:no|na|em) (?:campo|botao|link|menu)\b"))
             return (null,"Não confirmei o verbo. Diga “clique” e o nome do controle.");

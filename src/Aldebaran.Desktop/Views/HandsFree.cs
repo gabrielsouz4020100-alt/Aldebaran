@@ -83,8 +83,10 @@ public sealed partial class MainWindow
             if(filled!=null)return filled;
         }
         if(LocalButton.Parse(speech) is {} button){
-            var localButton=await ButtonRequest(button.Label,button.Click,token);
+            var localButton=await ButtonRequest(button.Label,button.Click,token,alternate:LocalButton.AlternateLink(speech,button.Label));
             if(localButton!=null)return localButton;
+            if(Regex.IsMatch(words,@"^(selecione|seleciona|selecionar|escolha|escolhe) "))
+                return "Não localizei “"+button.Label+"” na janela em foco. Confira a janela e repita o título.";
         }
         if(words=="abra claude code")return "Não abro o terminal. Para usar o aplicativo, diga “abra o Claude”.";
         if(words is "listar aplicativos" or "liste os aplicativos" or "quais aplicativos estao instalados"){
@@ -320,7 +322,10 @@ public sealed partial class MainWindow
             var session=live=new CallSession();
             session.Queued+=Enqueued;
             session.Discarded+=Discarded;
-            void Report(string text){Result.Text=LiveResult.Text=text;}
+            void Report(string text){
+                Result.Text=LiveResult.Text=text;
+                if(!session.Executing || session.Waiting==0)State("Ouvindo");
+            }
             void State(string detail){
                 CallState.Text=recognizer+" · "+(muted?"Microfone pausado":"● Microfone ativo · "+detail)+(session.Waiting>0?$" · {session.Waiting} na fila":"");
             }

@@ -57,6 +57,12 @@ internal sealed class ControlMap
         return step with{x=item.X,y=item.Y};
     }
 
+    public Item? UniqueLink(string label)
+    {
+        var links=items.Where(i=>i.Role==ControlType.Hyperlink && VoicePlanner.Clean(i.Name)==label).Take(2).ToArray();
+        return links.Length==1?links[0]:null;
+    }
+
     public Item? Match(string label)
     {
         var matches=items.Where(i=>VoicePlanner.Clean(i.Name)==label).Take(2).ToArray();

@@ -6,7 +6,7 @@ namespace Aldebaran.Desktop.Views;
 
 public sealed partial class MainWindow
 {
-    async Task<string?> ButtonRequest(string label,bool click,CancellationToken token,string? text=null)
+    async Task<string?> ButtonRequest(string label,bool click,CancellationToken token,string? text=null,string? alternate=null)
     {
         RefreshFocus();
         if(!Follow.IsOn || current is not Target target)return "Ative a visão e escolha a janela.";
@@ -21,6 +21,10 @@ public sealed partial class MainWindow
             var frame=await surface.Capture(ct);
             var map=surface.Map=await Task.Run(()=>ControlMap.Read(target,frame,ct),ct).WaitAsync(TimeSpan.FromSeconds(3),ct);
             var item=map.Match(label);
+            if(item==null && click && text==null && alternate!=null && map.UniqueLink(alternate) is {} candidate){
+                item=candidate;
+                label=candidate.Name;
+            }
             var visual=item==null && click && text==null?await TextClick(frame,label):null;
             if(item==null && visual==null)return null;
             if(!click && item!=null){

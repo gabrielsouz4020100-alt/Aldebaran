@@ -15,11 +15,21 @@ public static class LocalButton
         return (label,text);
     }
 
+    // Only propose an alternative spelling for an explicit selection. It still needs approval.
+    public static string? AlternateLink(string speech,string label)
+    {
+        if(!Regex.IsMatch(VoicePlanner.Clean(speech),@"^(selecione|seleciona|selecionar|escolha|escolhe) ") ||
+            !Regex.IsMatch(label,@"^[a-z]{5,}[mn]$"))return null;
+        return label[..^1]+(label[^1]=='n'?"m":"n");
+    }
+
     public static (string Label,bool Click)? Parse(string speech)
     {
         var words=VoicePlanner.Clean(speech);
         var match=Regex.Match(words,@"^(?:por favor )?(?:(clique|clica|clicar|toque|pressione|aperte)(?: no| em| o| na)?|(?:aponte|mostre|localize|onde fica|onde esta)(?: para| pra)?(?: o)?) botao (.{1,65}?)(?: por favor)?$");
-        if(!match.Success)match=Regex.Match(words,@"^(?:por favor )?(clique|clica|clicar|toque|pressione|aperte) (?:em|no|na|sobre) (?:(?:link|campo|menu|opcao|item|icone) )?(.{2,65}?)(?: por favor)?$");
+        if(!match.Success)match=Regex.Match(words,@"^(?:por favor )?(clique|clica|clicar|toque|pressione|aperte) (?:em|no|na|sobre) (?:(?:link|campo|menu|opcao|item|icone|anime|serie|filme|video|titulo|cartaz|capa) )?(.{2,65}?)(?: por favor)?$");
+        if(!match.Success)match=Regex.Match(words,@"^(?:por favor )?(selecione|seleciona|selecionar|escolha|escolhe|clique|clica) (?:(?:no|na|em|o|a) )?(?:(?:anime|serie|filme|video|link|item|titulo|opcao|cartaz|capa|botao) )?(.{2,65}?)(?: por favor)?$");
+        if(match.Success && Regex.IsMatch(words,@"^(selecione|seleciona|selecionar|escolha|escolhe) ") && Regex.IsMatch(match.Groups[2].Value,@"^(?:tudo|todos|todas|aqui|ali|isso|algo|um|uma|qualquer|no|na|em|o|a|aba|guia|janela|texto|arquivo|campo)(?: |$)"))return null;
         if(!match.Success || Regex.IsMatch(words,@"\b(nao|sem|nunca|depois|entao|digite|escreva|e|ou)\b"))return null;
         return (match.Groups[2].Value,match.Groups[1].Success);
     }

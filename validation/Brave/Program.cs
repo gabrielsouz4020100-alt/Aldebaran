@@ -164,7 +164,7 @@ class BraveNav
         var token=Cts.Token;
         var desktop=new WindowDesktop(target);
         using var pointer=AgentPointer.Start(token);
-        foreach(var command in new[]{"Clique no campo Nome da estrela","Orion","Clique no botão Verificar estrela","Clique no link Mudar cor"}){
+        foreach(var command in new[]{"Clique no campo Nome da estrela","Orion","Clique no botão Verificar estrela","Selecione o Kingdom"}){
             var frame=await desktop.Capture(token);
             var map=desktop.Map=ControlMap.Read(target,frame,token);
             Step step;
@@ -200,7 +200,7 @@ class BraveNav
             +"<style>body{background:#10192a;color:white;font:24px Segoe UI;text-align:center;margin-top:14vh}</style>"
             +"<small>ALDEBARAN · TESTE LOCAL</small><h1>"+title+"</h1><p>Ensaio isolado · nenhum dado pessoal.</p>"
             +"<input aria-label='Sobrenome'><input aria-label='Nome da estrela' id='nome'><button onclick=\"document.title='Aldebaran Confirmado '+nome.value+' Verde '+(++n)+' '+sufixo;this.textContent='Pronto'\">Verificar estrela</button>"
-            +"<a style='color:white' href='#verde' onclick=\"document.body.style.background='green'\">Mudar cor</a>"
+            +"<a style='color:white' href='#verde' onclick=\"document.body.style.background='green'\">Kingdom</a>"
             +"<script>let n=0,sufixo=document.title.split(' ').pop();</script>";
         File.WriteAllText(path,html,new UTF8Encoding(false));
         return path;

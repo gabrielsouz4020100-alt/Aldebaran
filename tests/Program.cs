@@ -357,6 +357,19 @@ Check(BrowserTab.Request(new Conversation().Resolve("Clique na aba do VNATSEP.")
 Check(gate.Accept("Tritano David.",false,501).Command==null,"não inferir ações de fala irreconhecível");
 foreach(var phrase in new[]{"Não clique no Vhatzep.","Digite clique no WhatsApp","clique no WhatsApp ou Gmail","clique no botão WhatsApp","não mude de aba","clique no link WhatsApp"})
     Check(BrowserTab.ClickTitle(phrase)==null && BrowserTab.Relative(phrase)==null && BrowserTab.Request(phrase)==null,phrase);
+foreach(var phrase in new[]{"Selecione o Kingdom.","Selecione Kingdom","Clique no anime Kingdom","selecione o anime Kingdom","escolha o título Kingdom"})
+    Check(LocalButton.Parse(new Conversation().Resolve(phrase))==("kingdom",true),phrase);
+foreach(var phrase in new[]{"Não selecione o anime","selecione tudo","selecione o Kingdom ou outra coisa","digite selecione Kingdom","selecione a aba do WhatsApp"})
+    Check(LocalButton.Parse(phrase)==null,phrase);
+foreach(var phrase in new[]{"It's","I spent.","Simple.","Also fagazine."})
+    Check(gate.Accept(phrase,false,600).Command==null,"ignorar fragmento "+phrase);
+Check(gate.Accept("Abra o brief.",false,700).Command=="abra brave","variante fonética de Brave");
+Check(gate.Accept("Digite simple.",false,800).Command=="Digite simple.","preserva texto ditado");
+Check(LocalButton.AlternateLink("Selecione o Kingdon","kingdon")=="kingdom","variante nasal apenas para seleção");
+Check(LocalButton.AlternateLink("Clique no botão Kingdon","kingdon")==null,"sem aproximação para botões");
+Check(LocalButton.AlternateLink("Selecione o som","som")==null,"sem aproximação para nomes curtos");
+foreach(var phrase in new[]{"It makes it","Yeah, we're still."})
+    Check(gate.Accept(phrase,false,900).Command==null,"ruído em inglês");
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();
