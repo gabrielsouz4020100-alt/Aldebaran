@@ -400,6 +400,11 @@ foreach(var phrase in new[]{"Clique no número três","clica no 3","escolha a op
     Check(BrowserTab.Number(VoicePlanner.Clean(phrase))==3,phrase);
 foreach(var phrase in new[]{"Não clique no três","Digite clique no 3","número 0","número 99","Clique no 1 ou 2"})
     Check(BrowserTab.Number(VoicePlanner.Clean(phrase))==null,phrase);
+foreach(var cmd in new[]{"Abrir Brave.","Mostre os números","Clique no número três","Próxima aba","Clique no WhatsApp","Role para baixo"})
+    Check(BrowserTab.Immediate(cmd),"prioridade local "+cmd);
+foreach(var cmd in new[]{"Não abra o Brave","Digite próxima aba","por que o céu é azul?"})
+    Check(!BrowserTab.Immediate(cmd),"preservar consulta "+cmd);
+Check(Conversation.Split("Abra o Brave e mostre os números").Length==2,"números no navegador escolhido");
 class Scripted(Step[] steps):IAIConnector{
     public int Index;
     public List<string> Images=new();

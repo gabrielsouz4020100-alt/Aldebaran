@@ -96,6 +96,7 @@ public sealed partial class MainWindow
         var correction=Conversation.Correct(text);
         if(Conversation.Interrupt(VoicePlanner.Clean(text))){InterruptTurn(sender,e);LiveInput.Text="";return;}
         if(correction!=text)InterruptTurn(sender,e);
+        PrioritizeNavigation(correction);
         if(correction.Length>0 && live.Offer(correction))LiveInput.Text="";
         else LiveResult.Text="Confira o pedido ou aguarde espaço na fila.";
     }

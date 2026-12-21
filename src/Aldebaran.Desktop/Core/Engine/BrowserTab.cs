@@ -4,6 +4,14 @@ namespace Aldebaran.Desktop.Core;
 
 public static class BrowserTab
 {
+    public static bool Immediate(string command)
+    {
+        var words=VoicePlanner.Clean(command);
+        return ShowNumbers(words) || Number(words)!=null || Relative(words)!=null || Request(words)!=null ||
+            ClickTitle(words)!=null || LocalButton.ChatRequest(command)!=null ||
+            AppCommands.Match(words)=="brave" || words is "brave" or "volte" or "avance" or "role para baixo" or "role para cima";
+    }
+
     public static bool ShowNumbers(string words)=>Regex.IsMatch(words,
         @"^(?:mostre|mostrar|mostra|exiba|exibir|marque|numerar|numere) (?:(?:os|as|todos os) )?(?:numeros|links|botoes|opcoes|controles|itens|alvos)(?: da tela| na tela| da pagina)?$");
     public static int? Number(string words)

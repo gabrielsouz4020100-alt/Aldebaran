@@ -63,7 +63,10 @@ public sealed partial class MainWindow
         if(words is "ativar visao" or "ative a visao" or "retomar visao"){
             Follow.IsOn=true;return "Acompanhando a janela ativa.";
         }
-        if(live!=null && BrowserTab.ShowNumbers(words))return await ShowNumbers(token);
+        if(live!=null && BrowserTab.ShowNumbers(words)){
+            Via.Text="Alvos locais · Windows";Via.Visibility=Visibility.Visible;
+            return await ShowNumbers(token);
+        }
         if(words is "ocultar numeros" or "esconder numeros" or "esconda os numeros"){
             HideNumbers();return "Números ocultos.";
         }
@@ -167,10 +170,11 @@ public sealed partial class MainWindow
         Step step;
         using(var request=CancellationTokenSource.CreateLinkedTokenSource(token)){
             request.CancelAfter(TimeSpan.FromSeconds(config.Provider.ChatGPT?55:24));
+            textPlan=request;
             try{step=await VoicePlanner.Plan(connector,config,speech,request.Token,context);}
             catch(OperationCanceledException) when(!token.IsCancellationRequested){
-                return "O modelo demorou para responder. Repita o pedido.";
-            }
+                return textPlan==null?"Interrompido · priorizei a navegação local.":"O modelo demorou para responder. Repita o pedido.";
+            }finally{textPlan=null;}
         }
         token.ThrowIfCancellationRequested();
         Via.Text="Via "+(connector.Route??config.Provider.Name);
@@ -191,6 +195,16 @@ public sealed partial class MainWindow
         }
         if(step.action!="calculator")throw new InvalidDataException("Ação não reconhecida.");
         return await Task.Run(()=>CalculatorAction.Compute(step.text!,token),token);
+    }
+
+    CancellationTokenSource? textPlan;
+    void PrioritizeNavigation(string command)
+    {
+        if(textPlan==null || live?.Waiting!=0)return;
+        if(!BrowserTab.Immediate(command))return;
+        var previous=textPlan;
+        textPlan=null;
+        previous.Cancel();
     }
 
     CallSession? live;
@@ -253,6 +267,7 @@ public sealed partial class MainWindow
             if(result.StartsWith("Aba selecionada") || result.StartsWith("Janela selecionada") ||
                 result.StartsWith("Retomei ") || result.StartsWith("Abri ")){
                 destination=Navigation.Foreground;
+                RefreshFocus(); // Keep the confirmed target even before the next focus timer tick.
                 ProgressJob("Conferido · "+result);
             }
             memory.Remember(request,result);
@@ -473,6 +488,7 @@ public sealed partial class MainWindow
                         Heard.Text="Ação aguardando confirmação na tela. Diga cancelar para interromper.";
                         continue;
                     }
+                    PrioritizeNavigation(speech);
                     if(!session.Offer(speech))Report("Fila cheia. Termine ou cancele a ação atual.");
                     else if(session.Executing)State("Executando · pode continuar falando");
                 }
